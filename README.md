@@ -1,0 +1,209 @@
+<div align="center">
+
+<img src="frontend/assets/brand/horizon.svg" alt="TripMind 标志" width="72" />
+
+# TripMind · 小七
+
+### 把远方的想象，酿成清晰行程
+
+对话 Agent 理解需求，真实 POI 提供地点依据，约束求解编排行程。<br />
+在同一个工作区里讨论、查看、编辑，让旅行偏好延续到下一次出发。
+
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1.2%2B-1C3C3C)](https://github.com/langchain-ai/langgraph)
+[![React](https://img.shields.io/badge/React-18-149ECA?logo=react&logoColor=white)](https://react.dev/)
+[![OR-Tools](https://img.shields.io/badge/OR--Tools-CP--SAT-4285F4)](https://github.com/google/or-tools)
+
+[功能](#features) · [快速开始](#quick-start) · [工作原理](#architecture) · [文档](#docs)
+
+</div>
+
+<a id="features"></a>
+
+## 能做什么
+
+| 能力 | 使用体验 |
+| --- | --- |
+| **先聊清楚，再规划** | 对话补齐目的地、日期和出行约束，维护 Planning Brief；确认需求后启动规划，缺少信息时通过补充卡片继续。 |
+| **记得偏好，也允许改变** | 管理长期旅行记忆，查看、编辑或忘记偏好；本次明确需求优先于历史画像。 |
+| **真实地点，算法排程** | 查询高德 POI 与天气，由模型补充候选语义，再通过优化器选择、排序和安排时间，并进行质量检查。 |
+| **对着已有行程继续聊** | 在输入框用 `@` 选择已保存行程，明确本次修改对象；通过对话生成行程的新版本。 |
+| **直接动手调整** | 拖拽换序、更换地点、修改时段、跨日编辑、撤销与重做；保存时由服务端重算距离。 |
+| **任务有进度、有记录** | Runtime 持久化任务状态和事件，支持排队、SSE 回放、取消、重试及等待用户补充。 |
+| **攻略与详细交通** | 按需搜索或参考用户提供的攻略，查看逐段地铁、站序、换乘、步行和预计耗时。 |
+| **行程管理与导出** | 按天查看路线，记录住宿、预订、费用、行李和备注，导出每日 PDF 或 PNG。 |
+
+Web 采用浅蓝玻璃界面。桌面端并排查看对话、路线与地图；窄屏端切换对话 / 行程、路线 / 地图，保留编辑草稿。
+
+地点来源与排程检查提供可核对的依据；开放信息、预约要求、交通和天气仍可能变化，出发前应核实。
+
+<a id="quick-start"></a>
+
+## 快速开始
+
+建议使用 **Python 3.12**。Web 由 FastAPI 直接提供，无需 Node 构建；浏览器需要能加载入口引用的 React、Babel 等 CDN 资源。
+
+### 1. 安装
+
+下载或克隆仓库后，在含有 `run.py` 的项目根目录打开终端。
+
+Windows PowerShell：
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+macOS / Linux：
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+### 2. 配置
+
+复制项目根目录的 `.env.example`，将副本命名为 `.env.local`。
+
+在 `.env.local` 中填写最小配置：
+
+```dotenv
+LLM_PROVIDER=deepseek
+DEEPSEEK_API_KEY=your_deepseek_key
+AMAP_API_KEY=your_amap_web_service_key
+
+# 可选：按需搜索公开小红书攻略
+BRAVE_SEARCH_API_KEY=your_brave_search_key
+
+# 可选：启用浏览器中的高德地图
+AMAP_JS_KEY=your_amap_js_key
+AMAP_JS_SECURITY_CODE=your_amap_js_security_code
+
+# 不使用 Redis 时留空
+REDIS_URL=
+```
+
+- `AMAP_API_KEY` 使用高德 **Web 服务** Key，供后端查询 POI、天气等数据。
+- `AMAP_JS_KEY` 和安全密钥用于 **Web 端 JS API**；未配置时仍可查看文字行程，地图显示降级提示。
+- 模型与高德调用需要你自己的服务凭据和可用额度。
+- `BRAVE_SEARCH_API_KEY` 用于用户明确要求的公开小红书攻略搜索。
+- Redis 为可选缓存；模板包含本地 Redis 地址，不使用时可按上例清空。
+
+服务凭据入口：[高德开放平台](https://lbs.amap.com/) · [DeepSeek 平台](https://platform.deepseek.com/)。
+
+辅助任务切换豆包时，配置 `LLM_PROVIDER=doubao`、`DOUBAO_API_KEY` 与服务可用的 `DOUBAO_MODEL`。`DOUBAO_API_KEY` 是 API 密钥，不是模型 endpoint ID。
+
+完整配置项见 [环境变量模板](.env.example)；提供商配置见 [LLM_PROVIDERS.md](LLM_PROVIDERS.md)，默认主 Agent 与规划 Agent 需要 `DEEPSEEK_API_KEY`。
+
+### 3. 启动
+
+```bash
+python run.py
+```
+
+打开 **[http://localhost:8765](http://localhost:8765)**，按页面提示注册或登录，输入旅行需求，例如：
+
+> 10 月 16 日出发，去南京玩两天，喜欢历史和博物馆，每天不要排得太满。
+
+聊天中确认需求后开始规划。完成后可继续对话修改，或进入行程管理页。若要导出中文 PDF 或 PNG，服务器需要安装中文字体；可通过 `ITINERARY_EXPORT_FONT` 指定服务器上的字体文件路径。
+
+<a id="architecture"></a>
+
+## 工作原理
+
+默认对话入口使用 **ReAct 主 Agent**，负责澄清需求、维护简报和选择受控工具。新规划与修改使用不同的 LangGraph 子图：
+
+```mermaid
+flowchart TD
+    U[旅行想法与持续对话] --> A[ReAct 主 Agent]
+    M[可控旅行记忆] --> A
+    A --> B[确认 Planning Brief]
+    B --> W[天气与高德 POI]
+    W --> C[候选生成与语义补充]
+    C --> O[确定性优化器 / CP-SAT]
+    O --> Q[质量检查]
+    Q -->|通过| S[保存行程]
+    Q -->|有限次候选修复| C
+    A -->|引用已有行程并提出修改| R[修改准备与必要补搜]
+    R --> P[Planner]
+    P --> V[Reviewer]
+    V -->|未通过且未达轮数上限| P
+    V -->|通过或到达轮数上限| F[餐饮搜索与推荐]
+    F --> S
+    S --> E[查看地图 / 手动编辑 / 继续对话]
+```
+
+### 模型与算法各司其职
+
+- **主 Agent** 理解用户表达，调用记忆、简报、历史行程和规划工具。循环变长，或高德预算、任务进度、待确认事项需要模型注意时，在上下文末尾插入 System Reminder；身份、固定指令和冻结记忆保持在消息列表前部。过大的行程 / POI 工具结果会存成工件，上下文只留可重读的短引用。
+- **Candidate Builder** 为真实 POI 补充候选语义；服务端负责绑定、过滤与兜底。
+- **优化器与质量检查** 执行选点、排序、排程和独立校验，并非 LLM Agent。候选修复仍不通过时会报错，不当作成功交付。
+- **Planner / Reviewer** 用于已有行程的修改。达到评审轮数上限后继续收敛，不等于评审通过。
+
+当前新规划不走旧版 `Planner ⇄ Reviewer → Time Check` 链路；Time Check 未接入当前新规划或修改图。餐饮推荐属于修改图，不应理解为默认新规划的固定阶段。
+
+### 任务持久化与恢复
+
+Runtime 管理排队、并发、状态、事件、取消与重试，客户端通过 SSE 接收和回放进度。
+
+默认 ReAct 路径中，规划 / 修改工具在当前 **Chat Run** 内执行，并不每次创建独立子 Run。主图使用 SQLite checkpoint；这不意味着每个工具内部子节点都能独立断点恢复。
+
+当前运行时面向单节点部署。独立 Worker 路径与多节点边界见 [Runtime 文档](docs/agent-runtime.md)。
+
+### 技术栈
+
+| 层 | 实现 |
+| --- | --- |
+| API 与存储 | FastAPI、SQLite、可选 Redis |
+| Agent 与任务 | LangChain、LangGraph、持久化 Runtime、SSE |
+| 排程与数据 | OR-Tools CP-SAT、高德 POI 与天气 |
+| 模型接入 | DeepSeek / 豆包，支持环境变量配置 |
+| Web | React 18、JSX、浏览器 Babel、FastAPI 静态资源 |
+| 移动端 | Bare React Native + TypeScript，复用后端 API |
+
+<a id="docs"></a>
+
+## 文档与开发
+
+| 主题 | 入口 |
+| --- | --- |
+| 规划需求与验收 | [攻略与详细行程](docs/小红书攻略与详细行程探索/探索结论与验收标准.md) · [OpenSpec 规范与变更](openspec/) |
+| 运行时、事件与恢复 | [Agent Runtime](docs/agent-runtime.md) |
+| Web 交互与响应式行为 | [前端说明](docs/frontend-migration.md) |
+| 模型与环境配置 | [提供商配置](LLM_PROVIDERS.md) · [环境模板](.env.example) |
+| 产品展示 | [项目介绍页](launch-page.html) · [小红书宣传素材](promotion/xiaohongshu/README.md) |
+| 旅行质量实验 | [Benchmark 说明](tests/travel_benchmark/README.md) |
+| iOS / Android 客户端 | [移动端配置与运行](mobile-app/README.md) |
+
+**版本范围：** 本页描述当前默认路径（`CHAT_AGENT_MODE=react`、`PLANNING_VARIANT=A`）。B / C 为可选实验变体。
+
+评测目录包含冻结输入、确定性检查和模型评审工具。不同实验针对不同流程；旧 Planner / Reviewer 的指标不能直接作为当前默认新规划的质量结论。
+
+### 运行测试
+
+在项目根目录、激活 Python 虚拟环境后运行后端测试：
+
+```sh
+python -m pip install pytest
+python -m pytest
+```
+
+使用 Node.js 运行网页状态测试：
+
+```sh
+npm ci
+npm test
+```
+
+浏览器联调使用本地 Web 服务。先启动 `python run.py`，再在另一个终端的项目根目录运行：
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+### 参与贡献
+
+欢迎在当前项目中提交可复现的问题和改进。涉及规划、地图或对话行为的变更，请说明验证方式。

@@ -1,0 +1,4 @@
+# 冻结评测样本按字节校验，Windows 检出也使用 LF。
+tests/travel_benchmark/data/four_city_v2/** text eol=lf
+mobile-app/android/gradlew text eol=lf
+*.sh text eol=lf

@@ -1,0 +1,186 @@
+{
+  "about": "离线构造的高德 v3 字段组合。地点、时间与坐标用于测试，未经真实线路实测。",
+  "request": {
+    "city": "上海",
+    "date": "2026-12-01",
+    "time": "09:30"
+  },
+  "walking": {
+    "status": "1",
+    "info": "OK",
+    "route": {
+      "paths": [
+        {
+          "distance": "950",
+          "duration": "720",
+          "steps": [
+            {
+              "polyline": "121.1,31.2;121.1,31.21"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "adjacent": {
+    "status": "1",
+    "info": "OK",
+    "route": {
+      "transits": [
+        {
+          "duration": "1500",
+          "walking_distance": "120",
+          "segments": [
+            {
+              "walking": {
+                "distance": "90",
+                "duration": "80",
+                "steps": [
+                  {
+                    "polyline": "121.3,31.2;121.3,31.21"
+                  }
+                ]
+              },
+              "entrance": {
+                "name": "1号口"
+              },
+              "bus": {
+                "buslines": [
+                  {
+                    "name": "地铁2号线（本线始发--本线终点）",
+                    "type": "地铁线路",
+                    "departure_stop": {
+                      "name": "甲"
+                    },
+                    "arrival_stop": {
+                      "name": "乙"
+                    },
+                    "via_num": "0",
+                    "via_stops": [],
+                    "polyline": "121.40,31.20;121.42,31.21",
+                    "duration": "380"
+                  }
+                ]
+              },
+              "exit": {
+                "name": "2号口"
+              }
+            },
+            {
+              "walking": {
+                "distance": "30",
+                "duration": "30",
+                "steps": [
+                  {
+                    "polyline": "121.5,31.2;121.5,31.21"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "interchange": {
+    "status": "1",
+    "info": "OK",
+    "route": {
+      "transits": [
+        {
+          "duration": "3300",
+          "walking_distance": "1600",
+          "segments": [
+            {
+              "walking": {
+                "distance": "1200",
+                "duration": "900",
+                "steps": [
+                  {
+                    "polyline": "121.4,31.2;121.4,31.21"
+                  }
+                ]
+              },
+              "bus": {
+                "buslines": [
+                  {
+                    "name": "地铁2号线（本线始发--本线终点）",
+                    "type": "地铁线路",
+                    "departure_stop": {
+                      "name": "甲"
+                    },
+                    "arrival_stop": {
+                      "name": "换乘站"
+                    },
+                    "via_num": "2",
+                    "via_stops": [
+                      {
+                        "name": "乙"
+                      },
+                      {
+                        "name": "丙"
+                      }
+                    ],
+                    "polyline": "121.40,31.20;121.42,31.21",
+                    "duration": "380"
+                  }
+                ]
+              }
+            },
+            {
+              "walking": {
+                "distance": "300",
+                "duration": "300",
+                "steps": [
+                  {
+                    "polyline": "121.46,31.2;121.46,31.21"
+                  }
+                ]
+              },
+              "bus": {
+                "buslines": [
+                  {
+                    "name": "地铁5号线（本线始发--本线终点）",
+                    "type": "地铁线路",
+                    "departure_stop": {
+                      "name": "换乘站"
+                    },
+                    "arrival_stop": {
+                      "name": "终点站"
+                    },
+                    "via_num": "1",
+                    "via_stops": [
+                      {
+                        "name": "丁"
+                      }
+                    ],
+                    "polyline": "121.40,31.20;121.42,31.21",
+                    "duration": "380"
+                  }
+                ]
+              }
+            },
+            {
+              "walking": {
+                "distance": "100",
+                "duration": "80",
+                "steps": [
+                  {
+                    "polyline": "121.5,31.2;121.5,31.21"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "empty": {
+    "status": "1",
+    "info": "OK",
+    "route": {
+      "transits": []
+    }
+  }
+}

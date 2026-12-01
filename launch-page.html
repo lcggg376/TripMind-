@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="TripMind · 小七，让旅行灵感变成清晰可执行的行程。">
+  <meta name="theme-color" content="#eaf5fc">
+  <title>TripMind · 小七 | 把远方的想象，酿成清晰行程</title>
+  <link rel="icon" href="frontend/assets/brand/horizon.svg">
+  <style>
+    :root {
+      --ink: #182c3b;
+      --muted: #536a7d;
+      --blue: #2864a8;
+      --line: #d5e5f1;
+      --paper: #f8fbfd;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; color: var(--ink); background: var(--paper); font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; text-decoration: none; }
+    .shell { width: min(1180px, calc(100% - 64px)); margin: auto; }
+    .hero { position: relative; isolation: isolate; background: #eaf5fc; overflow: hidden; }
+    .hero::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, rgba(247,252,255,.96) 0%, rgba(247,252,255,.86) 38%, rgba(235,248,255,.34) 72%, rgba(235,248,255,.15) 100%), url("frontend/assets/brand/trip-sky-background.png") center / cover no-repeat; }
+    .nav { height: 88px; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+    .brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; font-size: 19px; letter-spacing: .01em; white-space: nowrap; }
+    .brand img { width: 38px; height: 38px; }
+    .brand small { font-size: 13px; font-weight: 500; color: var(--muted); }
+    .nav-links { display: flex; align-items: center; gap: 28px; color: #40596d; font-size: 14px; }
+    .nav-links a:hover { color: var(--blue); }
+    .nav-cta, .primary { display: inline-flex; justify-content: center; align-items: center; background: var(--ink); color: white; border-radius: 999px; transition: background .2s ease, transform .2s ease; }
+    .nav-cta { padding: 12px 20px; }
+    .nav-cta:hover, .primary:hover { color: white !important; background: var(--blue); transform: translateY(-2px); }
+    .intro { min-height: 610px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 80px 0 145px; max-width: 760px; }
+    .eyebrow { color: var(--blue); letter-spacing: .14em; font-size: 12px; font-weight: 700; text-transform: uppercase; margin: 0 0 25px; }
+    h1 { margin: 0; font-size: clamp(37px, 5.2vw, 68px); line-height: 1.34; letter-spacing: -.055em; font-weight: 700; text-wrap: balance; }
+    .intro p { max-width: 540px; margin: 25px 0 0; font-size: clamp(16px, 1.45vw, 19px); line-height: 1.9; color: #425d70; }
+    .actions { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; margin-top: 38px; }
+    .primary { min-height: 54px; padding: 0 27px; font-size: 15px; font-weight: 600; gap: 20px; }
+    .secondary { font-size: 14px; font-weight: 600; color: #355871; border-bottom: 1px solid #9cb9cc; padding: 12px 0 6px; }
+    .content { padding: 90px 0 100px; }
+    .section-head { display: grid; grid-template-columns: 1fr 1fr; gap: 42px; align-items: end; margin-bottom: 58px; }
+    .section-head h2 { font-size: clamp(29px, 3vw, 42px); line-height: 1.4; letter-spacing: -.04em; margin: 0; }
+    .section-head p { color: var(--muted); font-size: 15px; line-height: 1.9; max-width: 470px; margin: 0; }
+    .feature-list { border-top: 1px solid var(--line); }
+    .feature { display: grid; grid-template-columns: 1fr 1.1fr; gap: 40px; align-items: start; padding: 31px 0 34px; border-bottom: 1px solid var(--line); }
+    .feature h3 { margin: 0; font-size: 21px; line-height: 1.5; font-weight: 650; }
+    .feature p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.9; }
+    .callout { padding: 64px; background: #e5f2fa; display: flex; justify-content: space-between; gap: 28px; align-items: center; }
+    .callout h2 { margin: 0 0 12px; font-size: clamp(25px, 3vw, 38px); letter-spacing: -.04em; }
+    .callout p { margin: 0; color: var(--muted); line-height: 1.8; }
+    footer { padding: 42px 0; display: flex; justify-content: space-between; gap: 20px; color: var(--muted); font-size: 13px; }
+    footer a:hover { color: var(--blue); }
+    @media (max-width: 680px) {
+      .shell { width: calc(100% - 36px); }
+      .nav { height: 72px; }
+      .brand { font-size: 16px; gap: 8px; }
+      .brand img { width: 32px; height: 32px; }
+      .brand small { font-size: 11px; }
+      .nav-links { gap: 12px; font-size: 12px; }
+      .nav-cta { padding: 10px 12px; }
+      .hero::before { background: linear-gradient(90deg, rgba(247,252,255,.91), rgba(247,252,255,.57)), url("frontend/assets/brand/trip-sky-background.png") 28% center / cover no-repeat; }
+      .intro { min-height: 510px; padding: 72px 0 110px; }
+      .intro p { line-height: 1.8; }
+      .content { padding: 62px 0; }
+      .section-head { grid-template-columns: 1fr; gap: 16px; margin-bottom: 32px; }
+      .feature { grid-template-columns: 1fr; gap: 8px; padding: 23px 0; }
+      .callout { padding: 32px 25px; align-items: flex-start; flex-direction: column; }
+      footer { flex-wrap: wrap; }
+    }
+    @media (max-width: 380px) {
+      .nav-links { gap: 8px; }
+      .nav-links > a:not(.nav-cta) { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .nav-cta, .primary { transition: none; } }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <nav class="nav shell" aria-label="主导航">
+      <a class="brand" href="#top" aria-label="TripMind · 小七，回到页面顶部">
+        <img src="frontend/assets/brand/horizon.svg" alt="">
+        <span>TripMind <small>· 小七</small></span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">产品功能</a>
+        <a class="nav-cta" href="http://localhost:8765/">打开 TripMind</a>
+      </div>
+    </nav>
+    <div class="shell" id="top">
+      <div class="intro">
+        <p class="eyebrow">TRIPMIND · 小七</p>
+        <h1>把远方的想象，<br>酿成清晰行程。</h1>
+        <p>说说你的偏爱与期许，我们一同构筑旅途。</p>
+        <div class="actions">
+          <a class="primary" href="http://localhost:8765/">开始规划 <span aria-hidden="true">→</span></a>
+          <a class="secondary" href="#features">了解小七</a>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="content shell" id="features">
+      <div class="section-head">
+        <h2>从想法出发，<br>让每一步都更清楚。</h2>
+        <p>一段对话、几条偏好，或者一篇想参考的攻略，都可以成为旅程的起点。</p>
+      </div>
+      <div class="feature-list">
+        <article class="feature"><h3>聊一聊，整理你的旅行想法</h3><p>告诉小七目的地、日期和喜欢的旅行方式。需求逐渐清晰后，再生成适合这趟旅程的安排。</p></article>
+        <article class="feature"><h3>攻略与交通，都能细看</h3><p>按需参考或搜索小红书攻略，查看行程中的热门地点、当地美食，以及地铁站序、换乘和步行时间。</p></article>
+        <article class="feature"><h3>行程始终由你掌握</h3><p>在地图和每日时间线上查看安排，修改地点，记录住宿、预订、费用和行李，也可以导出每日 PDF 或图片。</p></article>
+      </div>
+    </section>
+    <section class="shell" aria-label="开始规划">
+      <div class="callout">
+        <div><h2>下一段旅程，从这里开始。</h2><p>写下你的想法，小七陪你慢慢整理。</p></div>
+        <a class="primary" href="http://localhost:8765/">打开 TripMind <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="shell">
+    <span>TripMind · 小七</span>
+    <a href="README.md">项目说明与运行方法</a>
+  </footer>
+</body>
+</html>

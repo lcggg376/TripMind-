@@ -1,0 +1,12 @@
+{
+  "name": "tripmind-web-tests",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/chat-state.test.js tests/navigation-state.test.js tests/itinerary-detail.test.cjs",
+    "test:browser": "node tests/itinerary-detail-browser.cjs && node tests/frontend-studio.smoke.cjs && node tests/clarification.browser.mjs && node tests/itinerary-mentions.browser.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}
