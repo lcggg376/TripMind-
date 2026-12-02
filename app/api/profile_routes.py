@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Header, HTTPException
@@ -59,12 +62,58 @@ def get_profile(authorization: str | None = Header(default=None)):
         row = conn.execute(
             "SELECT COUNT(*) AS n FROM itineraries WHERE user_id=?", (user_id,)
         ).fetchone()
+        city_count = conn.execute(
+            "SELECT COUNT(*) FROM manual_city_footprints WHERE user_id=?", (user_id,)
+        ).fetchone()[0]
     return {
         "revision": memories.revision(user_id),
         "active_facts": [item for item in facts if item["status"] == "active"],
         "candidate_facts": [item for item in facts if item["status"] == "candidate"],
         "trip_count": int(row["n"] if row else 0),
+        "footprint_city_count": city_count,
     }
+
+
+@lru_cache(maxsize=1)
+def _city_catalog():
+    path = Path(__file__).resolve().parents[2] / "frontend/assets/footprints/catalog.json"
+    return json.loads(path.read_text(encoding="utf-8"))["cities"]
+
+
+def _footprint_state(conn, owner):
+    city_ids = [row[0] for row in conn.execute(
+        "SELECT city_id FROM manual_city_footprints WHERE user_id=? ORDER BY city_id", (owner,)
+    )]
+    cities = _city_catalog()
+    return {"city_ids": city_ids, "province_ids": sorted({cities[c]["province"] for c in city_ids})}
+
+
+@router.get("/footprints")
+def get_footprints(authorization: str | None = Header(default=None)):
+    owner = _require_user(authorization)
+    with get_conn() as conn:
+        return _footprint_state(conn, owner)
+
+
+@router.put("/footprints/{city_id}")
+def light_city(city_id: str, authorization: str | None = Header(default=None)):
+    owner = _require_user(authorization)
+    if city_id not in _city_catalog():
+        raise HTTPException(422, "请选择目录中的城市")
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO manual_city_footprints(user_id, city_id) VALUES(?, ?) "
+            "ON CONFLICT(user_id, city_id) DO NOTHING", (owner, city_id)
+        )
+        return _footprint_state(conn, owner)
+
+
+@router.delete("/footprints/{city_id}")
+def unlight_city(city_id: str, authorization: str | None = Header(default=None)):
+    owner = _require_user(authorization)
+    with get_conn() as conn:
+        conn.execute("DELETE FROM manual_city_footprints WHERE user_id=? AND city_id=?", (owner, city_id))
+        return _footprint_state(conn, owner)
 
 
 @router.post("/memories", status_code=201)

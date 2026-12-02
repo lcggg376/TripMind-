@@ -23,6 +23,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.database import init_db
 from app.core.env import load_local_env
+from app.core.http import close_async_http_client
+from app.api.runtime_availability import missing_model_key
 from app.api.auth_routes import router as auth_router
 from app.api.history_routes import router as history_router
 from app.api.profile_routes import router as profile_router
@@ -50,12 +52,18 @@ app.include_router(management_router)
 
 @app.on_event("startup")
 async def start_agent_runtime():
-    await start_runtime()
+    app.state.missing_model_key = missing_model_key()
+    if not app.state.missing_model_key:
+        await start_runtime()
 
 
 @app.on_event("shutdown")
 async def stop_agent_runtime():
-    await stop_runtime()
+    if app.state.missing_model_key:
+        await close_async_http_client()
+    else:
+        await stop_runtime()
+    del app.state.missing_model_key
 
 app.add_middleware(
     CORSMiddleware,

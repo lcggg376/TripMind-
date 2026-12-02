@@ -10,10 +10,11 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from fastapi.responses import Response, StreamingResponse
 
+from app.api.runtime_availability import require_model_runtime
 from app.core.auth import decode_token
 from app.core.database import get_conn
 from app.core.memory import list_itineraries, list_itineraries_page, load_itinerary
@@ -267,7 +268,7 @@ class ReplanRequest(BaseModel):
     search_query: str = Field(default="", max_length=256, description="用户明确要求补搜时填写")
 
 
-@router.post("/{plan_id}/replan")
+@router.post("/{plan_id}/replan", dependencies=[Depends(require_model_runtime)])
 async def replan_itinerary(plan_id: str, req: ReplanRequest, authorization: str | None = Header(default=None)):
     owner = _require_user(authorization)
     with get_conn() as conn:
@@ -328,7 +329,7 @@ async def replan_itinerary(plan_id: str, req: ReplanRequest, authorization: str 
     return {"run_id": run_id, "run": run, "status": run["status"]}
 
 
-@router.post("/{plan_id}/tips")
+@router.post("/{plan_id}/tips", dependencies=[Depends(require_model_runtime)])
 async def retry_itinerary_tips(plan_id: str, authorization: str | None = Header(default=None)):
     """Queue one user-requested retry for the route currently being displayed."""
     user_id = _require_user(authorization)

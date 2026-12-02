@@ -36,6 +36,12 @@ def init_db(path: str | Path | None = None) -> None:
                 created_at    TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS manual_city_footprints (
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                city_id TEXT NOT NULL,
+                PRIMARY KEY (user_id, city_id)
+            );
+
             CREATE TABLE IF NOT EXISTS itineraries (
                 id                  TEXT PRIMARY KEY,
                 user_id             TEXT NOT NULL REFERENCES users(id),

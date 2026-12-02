@@ -7,10 +7,11 @@ import json
 from collections.abc import AsyncIterator
 from typing import Any, Literal
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.api.runtime_availability import require_model_runtime
 from app.core.auth import decode_token
 from app.chat.artifacts import ItineraryCollectionArtifact
 from app.core.database import get_conn
@@ -198,6 +199,7 @@ async def get_messages(
 
 @router.post(
     "/conversations/{conversation_id}/messages",
+    dependencies=[Depends(require_model_runtime)],
     status_code=202,
     response_model=MessageAccepted,
 )
@@ -241,7 +243,7 @@ async def submit_message(
     return {"message": message, "run": run}
 
 
-@router.post("/conversations/{conversation_id}/archive")
+@router.post("/conversations/{conversation_id}/archive", dependencies=[Depends(require_model_runtime)])
 async def archive_conversation(
     conversation_id: str,
     authorization: str | None = Header(default=None),
@@ -254,7 +256,7 @@ async def archive_conversation(
         raise _not_found(exc) from exc
 
 
-@router.post("/conversations/{conversation_id}/compress")
+@router.post("/conversations/{conversation_id}/compress", dependencies=[Depends(require_model_runtime)])
 async def compress_conversation(
     conversation_id: str,
     authorization: str | None = Header(default=None),
@@ -281,7 +283,7 @@ async def compress_conversation(
         raise
 
 
-@router.post("/conversations/{conversation_id}/memory/retry")
+@router.post("/conversations/{conversation_id}/memory/retry", dependencies=[Depends(require_model_runtime)])
 async def retry_conversation_memory(
     conversation_id: str,
     authorization: str | None = Header(default=None),
@@ -348,7 +350,7 @@ async def refresh_brief_memory(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.post("/planning-briefs/{brief_id}/submit", status_code=202)
+@router.post("/planning-briefs/{brief_id}/submit", status_code=202, dependencies=[Depends(require_model_runtime)])
 async def submit_brief(
     brief_id: str,
     authorization: str | None = Header(default=None),
@@ -385,7 +387,7 @@ async def discard_brief(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/runs", status_code=202)
+@router.post("/runs", status_code=202, dependencies=[Depends(require_model_runtime)])
 async def create_run(
     body: RunCreate,
     authorization: str | None = Header(default=None),
@@ -517,7 +519,7 @@ async def cancel_run(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-@router.post("/runs/{run_id}/retry", status_code=202)
+@router.post("/runs/{run_id}/retry", status_code=202, dependencies=[Depends(require_model_runtime)])
 async def retry_run(
     run_id: str,
     authorization: str | None = Header(default=None),
@@ -541,7 +543,7 @@ async def retry_run(
     return run
 
 
-@router.post("/runs/{run_id}/resume", status_code=202)
+@router.post("/runs/{run_id}/resume", status_code=202, dependencies=[Depends(require_model_runtime)])
 async def resume_run(
     run_id: str,
     body: RunResume,

@@ -2254,6 +2254,8 @@ function MemoryFactCard({ fact, candidate = false, onChanged }) {
 }
 
 function ProfilePage({ currentUsername }) {
+  const [showFootprints, setShowFootprints] = React.useState(false);
+  const footprintButton = React.useRef(null);
   const [profile, setProfile] = React.useState({ revision: 0, active_facts: [], candidate_facts: [], trip_count: 0 });
   const [profileError, setProfileError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -2295,12 +2297,17 @@ function ProfilePage({ currentUsername }) {
   };
 
   const username = currentUsername || getAuth()?.username || "旅行者";
-  const cityCount = profile.active_facts.filter(item => item.category === "destination_history").length;
+  const cityCount = profile.footprint_city_count ?? 0;
   const groups = Object.entries(profile.active_facts.reduce((acc, fact) => {
     const key = MEMORY_CATEGORY_LABELS[fact.category] || "其他记忆";
     (acc[key] ||= []).push(fact); return acc;
   }, {}));
 
+  if (showFootprints) return <FootprintAtlas onBack={() => {
+    setShowFootprints(false);
+    refreshProfile();
+    requestAnimationFrame(() => footprintButton.current?.focus());
+  }} />;
   return (
     <div className="page page-fade">
       {profileError && <div role="alert" className="chat-error">{profileError}<button onClick={refreshProfile}>重新加载</button></div>}
@@ -2320,12 +2327,13 @@ function ProfilePage({ currentUsername }) {
           <div className="pa-name">{username}</div>
           <div className="pa-sub">记忆版本 {profile.revision} · 每段对话都会冻结一份独立快照</div>
           <div className="pa-stats">
-            <div className="pa-stat"><div className="ps-n">{profile.trip_count}</div><div className="ps-l">趟旅程</div></div>
+            <div className="pa-stat"><div className="ps-n">{profile.trip_count}</div><div className="ps-l">份行程方案</div></div>
             <div className="pa-stat"><div className="ps-n">{cityCount}</div><div className="ps-l">座城市</div></div>
             <div className="pa-stat">
               <div className="ps-n">{profile.active_facts.length}</div><div className="ps-l">条记忆</div>
             </div>
           </div>
+          <button ref={footprintButton} className="footprint-entry" onClick={() => setShowFootprints(true)}>查看旅行足迹 <span aria-hidden="true">→</span></button>
         </aside>
 
         <div>
