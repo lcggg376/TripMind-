@@ -449,7 +449,7 @@ def fetch_weather_for_dates(
         all_forecasts = []
 
     if not all_forecasts:
-        return [], "天气信息获取失败，按晴天规划路线"
+        return [], "天气查询暂未成功，请稍后刷新预报"
 
     forecast_map = {f["date"]: f for f in all_forecasts}
 
@@ -489,7 +489,7 @@ async def fetch_weather_for_dates_async(
     except Exception:
         all_forecasts = []
     if not all_forecasts:
-        return [], "天气信息获取失败，按晴天规划路线"
+        return [], "天气查询暂未成功，请稍后刷新预报"
     forecast_map = {item["date"]: item for item in all_forecasts}
     travel_dates = []
     current = start_date
@@ -502,6 +502,28 @@ async def fetch_weather_for_dates_async(
         return [], "旅游日期超出天气预报范围（高德预报约 4 天内），建议出行前关注天气预报"
     note = f"部分日期（{', '.join(missing)}）超出天气预报范围" if missing else None
     return matched, note
+
+
+def weather_by_trip_day(forecasts, start):
+    result = {}
+    for index, row in enumerate(forecasts or [], 1):
+        forecast_date = parse_iso_date(row.get("date"))
+        day = (forecast_date - start).days + 1 if start and forecast_date else index
+        if day >= 1:
+            result[day] = row
+    return result
+
+
+async def refresh_plan_weather(plan, city, start, end):
+    try:
+        forecast, note = await fetch_weather_for_dates_async(city, start, end, amap_key())
+    except RuntimeError:
+        forecast, note = [], "天气服务未配置"
+    # Retain known forecasts on a temporary provider failure, keyed to the same dates.
+    previous = {row["date"]: row for row in plan.get("weather_forecast") or []
+                if row.get("date") and start.isoformat() <= row["date"] <= end.isoformat()}
+    previous.update({row["date"]: row for row in forecast})
+    return {"weather_forecast": [previous[key] for key in sorted(previous)], "weather_note": note}
 
 
 def format_weather_for_llm(forecast: list[dict[str, Any]]) -> str:

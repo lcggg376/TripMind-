@@ -38,7 +38,7 @@ class DayRoute(BaseModel):
 
     day: int = Field(description="第几天，从 1 开始")
     spots: list[SpotPlan] = Field(description="当天景点（按时间先后排列）")
-    theme: str = Field(description="当天主题，一句话，根据已确定的景点内容归纳")
+    theme: str = Field(description="当天路线短标题，概括景点或活动。天气、气温、住宿说明及入住细节均由专栏展示，禁止写进标题。")
 
 
 class TravelRoute(BaseModel):
@@ -359,6 +359,7 @@ class TravelPlanState(BaseModel):
     # 天气（意图识别后拉取）
     weather_forecast: list[dict[str, Any]] = Field(default_factory=list)
     weather_note: Optional[str] = None      # 超出预报范围/接口失败时的降级说明
+    revision_details_only: bool = False
 
     # 餐饮（一次成型）
     meal_candidates: list[dict[str, Any]] = Field(default_factory=list)
@@ -385,6 +386,7 @@ class TravelPlanState(BaseModel):
     revision_user_message: str = ""
     stop_time_requirements: list[StopTimeRequirement] | None = None
     revision_time_only: bool = False
+    revision_dates_changed: bool = False
     revision_highlight_list: Literal["spots", "foods", "both"] | None = None
     revision_search_queries: list[str] = Field(default_factory=list)
     revision_searched_queries: list[str] = Field(default_factory=list)

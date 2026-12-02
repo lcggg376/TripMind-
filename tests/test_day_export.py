@@ -36,7 +36,34 @@ def test_export_downloads_complete_day_and_requires_owner(client):
     assert Image.open(io.BytesIO(png.content)).width == 1200
     pdf = client.get(path, params={"day": 1, "format": "pdf"}, headers=headers)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    other = _headers_and_history(count=0)
+    assert client.get(path, headers=other).status_code == 403
+    assert client.get(path).status_code == 401
+    trip = client.get(path, headers=headers)
+    assert trip.status_code == 200 and trip.content.startswith(b"%PDF")
+    assert 'itinerary-trip.pdf' in trip.headers["content-disposition"]
     assert client.get(path, params={"day": 2}, headers=headers).status_code == 404
+
+
+def test_journal_uses_selected_days_escapes_notes_and_keeps_missing_data_explicit():
+    from app.planning.journal import journal_html
+
+    plan = {"destination": "苏州", "start_date": "2026-12-03", "hotel": "河畔民宿",
+            "hotel_location": {"lng": 120.6, "lat": 31.3},
+            "management": {"reservations": [{"day": 1, "title": "第一天的预约"},
+                                            {"day": 2, "title": "第二天的预约"}]}}
+    days = [(1, {"theme": "山塘散步"}), (2, {"theme": "园林日",
+             "timeline": [{"type": "attraction", "name": "园林", "location": [120.62, 31.32]},
+                          {"type": "note", "content": "<img src=x>"}],
+             "transport_legs": [{"from_name": "河畔民宿", "to_name": "园林"}]})]
+    single = journal_html(plan, days[1:], False)
+    for value in ("地点", "交通", "住宿", "餐饮", "天气", "预订", "费用", "行李清单",
+                  "暂无当日预报", "暂无轨迹", "第二天的预约", "2026-12-04", "&lt;img src=x&gt;"):
+        assert value in single
+    assert all(value not in single for value in ("全程总览", "山塘散步", "第一天的预约", "<img src=x>", "<polyline"))
+    trip = journal_html(plan, days, True)
+    assert "全程总览" in trip and "山塘散步" in trip and "第二天的预约" in trip
+    assert 'class="cover illustrated"' not in trip
 
 
 def test_route_overview_precedes_stops_and_transit_details_are_complete():
@@ -62,3 +89,31 @@ def test_route_overview_precedes_stops_and_transit_details_are_complete():
                  "1. 步行", "甲站上车", "换乘站下车", "途经：甲站 → 中间站 → 换乘站",
                  "换乘 · 换乘站", "1号口进站", "5号口出站", "完整站序待核实"):
         assert term in text
+
+
+def test_daily_reference_includes_all_management_categories_and_matches_date():
+    from app.planning.day_export import day_information
+
+    plan = {"start_date": "2026-12-03", "hotel": "民宿", "hotel_suggested": True,
+            "hotel_location": {"address": "坡子街"}, "lodging_note": "到店联系前台",
+            "weather_forecast": [{"date": "2026-12-04", "day_weather": "阴", "night_temp": 0}],
+            "management": {"places": [{"day": "2", "title": "入口"}],
+                           "transport": [{"day": 2, "title": "车次", "detail": "检票口待定"}],
+                           "reservations": [{"day": 1, "title": "仅第一天"}, {"day": 2, "title": "博物馆"}],
+                           "expenses": [{"day": 2, "title": "免票", "amount": 0}],
+                           "packing": [{"title": "证件", "packed": True}, {"title": "雨具", "packed": False}]}}
+    day = {"timeline": [{"type": "attraction", "name": "美食街", "meal_scene": "either",
+                         "cost": "18.00", "booking_time": "12:30"}],
+           "local_foods": ["米粉", "小吃"], "food_budgets": {"米粉": "10–25 元/碗"}}
+    result = day_information(plan, day, 2)
+    assert set(result) == {"地点", "交通", "住宿", "餐饮", "天气", "预订", "费用", "行李清单"}
+    assert result["住宿"] == ["民宿", "推荐住宿 · 待预订", "坡子街", "到店联系前台"]
+    assert "阴" in result["天气"][0] and "0℃" in result["天气"][1]
+    assert day_information(plan, {"date": "2026-12-03"}, 1)["天气"] == ["暂无当日预报"]
+    assert "仅第一天" not in result["预订"] and "博物馆" in result["预订"]
+    assert result["行李清单"] == ["已收拾 · 证件", "待收拾 · 雨具"]
+    assert result["费用"] == ["美食街 · 参考价 ¥18.00", "费用记录 · 免票 · ¥0"]
+    assert any("价格待询" in row for row in result["餐饮"])
+    text = "\n".join(value for _, value in _lines(plan, day, 2))
+    for value in ("坡子街", "10–25 元/碗", "0℃", "12:30", "入口", "检票口待定", "¥0", "待收拾"):
+        assert value in text

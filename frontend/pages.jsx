@@ -1782,7 +1782,7 @@ function LegacyTripDetailPage({ plan: planProp, planId: planIdProp, onRequestMod
           <section className="detail-map-zone" aria-label={`Day ${dayNo} 路线地图`}>
             <MapPanel day={day} dayIdx={dayIdx} navPair={activeNavPair} workbenchControls
               onNavClear={() => { setActiveNavKey(null); setActiveNavPair(null); }} />
-            <DetailWeatherCard destination={plan.destination} weather={plan.weather?.[dayIdx] || plan.weather?.[0]} />
+            <DetailWeatherCard destination={plan.destination} weather={plan.weather?.[dayIdx]} />
           </section>
 
           <section className={`detail-itinerary-sheet${sheetCollapsed ? " collapsed" : ""}`} aria-label={`Day ${dayNo} 行程详情`}
@@ -2253,9 +2253,7 @@ function MemoryFactCard({ fact, candidate = false, onChanged }) {
   );
 }
 
-function ProfilePage({ currentUsername }) {
-  const [showFootprints, setShowFootprints] = React.useState(false);
-  const footprintButton = React.useRef(null);
+function ProfilePage({ currentUsername, atlasOpen, onOpenAtlas }) {
   const [profile, setProfile] = React.useState({ revision: 0, active_facts: [], candidate_facts: [], trip_count: 0 });
   const [profileError, setProfileError] = React.useState("");
   const [loading, setLoading] = React.useState(true);
@@ -2270,6 +2268,7 @@ function ProfilePage({ currentUsername }) {
   };
 
   React.useEffect(() => {
+    if (atlasOpen) return;
     refreshProfile().finally(() => setLoading(false));
     const onVisible = () => { if (!document.hidden) refreshProfile(); };
     window.addEventListener("focus", onVisible);
@@ -2278,7 +2277,7 @@ function ProfilePage({ currentUsername }) {
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [atlasOpen]);
   const addFact = async e => {
     e.preventDefault();
     if (!form.value_text.trim()) return;
@@ -2303,11 +2302,6 @@ function ProfilePage({ currentUsername }) {
     (acc[key] ||= []).push(fact); return acc;
   }, {}));
 
-  if (showFootprints) return <FootprintAtlas onBack={() => {
-    setShowFootprints(false);
-    refreshProfile();
-    requestAnimationFrame(() => footprintButton.current?.focus());
-  }} />;
   return (
     <div className="page page-fade">
       {profileError && <div role="alert" className="chat-error">{profileError}<button onClick={refreshProfile}>重新加载</button></div>}
@@ -2333,7 +2327,7 @@ function ProfilePage({ currentUsername }) {
               <div className="ps-n">{profile.active_facts.length}</div><div className="ps-l">条记忆</div>
             </div>
           </div>
-          <button ref={footprintButton} className="footprint-entry" onClick={() => setShowFootprints(true)}>查看旅行足迹 <span aria-hidden="true">→</span></button>
+          <button className="footprint-entry" onClick={onOpenAtlas}>查看旅行足迹 <span aria-hidden="true">→</span></button>
         </aside>
 
         <div>
@@ -2451,9 +2445,9 @@ function SweepPreviewPage() {
         <div className="sweep-body">
           {/* 左：行程 */}
           <div className="sweep-plan">
-            {adapted.weather?.length > 0 && (
+            {adapted.weather?.some(Boolean) && (
               <div className="weather-strip">
-                {adapted.weather.map((w, i) => (
+                {adapted.weather.filter(Boolean).map((w, i) => (
                   <div key={i} className="weather-cell">
                     <span className="w-ico"><WeatherGlyph value={w.icon} /></span>
                     <span>

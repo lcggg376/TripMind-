@@ -149,8 +149,9 @@ function DayMap({ mapPoints, dayKey, paths = [] }) {
         {pts.map((p, i) => (
           <g key={`${dayKey}-${i}`} className="map-pin-pop" style={{ "--pin-delay": `${i * 0.12 + 0.1}s`, transformOrigin: `${p.x}px ${p.y}px` }}>
             {p.kind === "hotel" ? (
-              <g><circle cx={p.x} cy={p.y} r="3.4" fill="#9b5c36" />
-                <text x={p.x} y={p.y + 1.5} textAnchor="middle" fontSize="3.8" fill="white">住</text></g>
+              <g transform={`translate(${p.x - 3.8} ${p.y - 3.8})`}><title>住宿 · {p.name}</title>
+                <rect width="7.6" height="7.6" rx="1.7" fill="#9b5c36" stroke="white" strokeWidth=".35" />
+                <path d="M1.4 5.7V2m0 2.4h4.8v1.3M2.1 3.6v-.9h1.1v.9zm1.8.2V2.6h1.2q1.1 0 1.1 1.2v.6" fill="none" stroke="white" strokeWidth=".55" strokeLinejoin="round" /></g>
             ) : p.kind === "meal" ? (
               <g>
                 <rect x={p.x - 2.6} y={p.y - 2.6} width="5.2" height="5.2" rx="1.2"
@@ -184,7 +185,7 @@ function MapPanel({ day, dayIdx, selectedLocation, navPair, onNavClear, children
   const geometrySig = JSON.stringify(paths);
 
   // 点位签名：优化路线后同一天的点位顺序变化时也要重画地图
-  const ptsSig = (day.mapPoints || []).map(p => `${p.name}:${p.lat}:${p.lng}`).join("|");
+  const ptsSig = (day.mapPoints || []).map(p => `${p.kind}:${p.name}:${p.lat}:${p.lng}`).join("|");
 
   React.useEffect(() => {
     if (!hasGeo) { setAmapReady(false); return; }
@@ -236,7 +237,7 @@ function MapPanel({ day, dayIdx, selectedLocation, navPair, onNavClear, children
       <div className="map-legend">
         <span><span className="legend-dot" style={{ background: "var(--accent)" }}></span>景点</span>
         <span><span className="legend-dot" style={{ background: "var(--second)", borderRadius: 2 }}></span>餐厅</span>
-        {(day.mapPoints || []).some(p => p.kind === "hotel") && <span><span className="legend-dot" style={{ background: "#9b5c36" }}></span>住宿</span>}
+        {(day.mapPoints || []).some(p => p.kind === "hotel") && <span><span style={{ color: "#9b5c36" }}><UiIcon name="bed" size={15} /></span>住宿</span>}
         {paths.length > 0 && <span style={{ marginLeft: "auto" }}>线条为已查询的交通轨迹</span>}
       </div>
       {children}

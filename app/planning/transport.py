@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 
 from app.core.amap_budget import AmapBudgetExhausted
 from app.core.http import http_get_json_async
-from app.planning.helpers import amap_key
+from app.planning.helpers import amap_key, haversine_km
 from app.providers.amap.route_details import choose_option, route_options
 
 
@@ -69,12 +69,16 @@ def _point_id(point):
 
 def day_endpoint(plan, day, key):
     point = day.get(key, plan.get(key)) or {}
-    if not isinstance(point, dict) or not point.get("name"):
-        return {}
-    scope = point.get("day")
-    if scope == -1:
-        scope = len(plan.get("days") or [])
-    return {} if scope and day.get("day") != scope else point
+    if isinstance(point, dict) and point.get("name"):
+        scope = point.get("day")
+        if scope == -1:
+            scope = len(plan.get("days") or [])
+        if not scope or day.get("day") == scope:
+            return point
+    hotel = plan.get("hotel_location") or {}
+    if key == "transport_start" and hotel.get("name") and location(hotel):
+        return {"name": hotel["name"], "poi_id": hotel.get("poi_id"), "location": location(hotel)}
+    return {}
 
 
 def build_transport_legs(plan: dict, day: dict) -> list[dict]:
@@ -83,7 +87,7 @@ def build_transport_legs(plan: dict, day: dict) -> list[dict]:
         return []
     origin = day_endpoint(plan, day, "transport_start")
     destination = day_endpoint(plan, day, "transport_end")
-    if location(origin.get("location")) and _point_id(origin) != _point_id(points[0]):
+    if location(origin.get("location")) and origin.get("name") != points[0]["name"] and _point_id(origin) != _point_id(points[0]):
         points.insert(0, origin)
     if location(destination.get("location")) and _point_id(destination) != _point_id(points[-1]):
         points.append(destination)
@@ -104,7 +108,9 @@ def build_transport_legs(plan: dict, day: dict) -> list[dict]:
             "preference": plan.get("transport_preference") or "auto", "strict_transport": bool(plan.get("strict_transport")),
         }
         digest = hashlib.sha256(json.dumps(fields, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        legs.append({**fields, "leg_id": digest[:32], "status": "pending", "mode": None,
+        hotel = (plan.get("hotel_location") or {}).get("name")
+        legs.append({**fields, "lodging_connection": bool(hotel and hotel in (left["name"], right["name"])),
+                     "leg_id": digest[:32], "status": "pending", "mode": None,
                      "duration_minutes": None, "station_count": None, "transfers": None, "segments": [], "geometry": []})
     return legs
 
@@ -153,6 +159,8 @@ def _coordinate(loc):
 async def query_transport_leg(leg: dict, *, budget=None) -> dict:
     budget = budget or TransportBudget.configured()
     base = dict(leg)
+    base.pop("walking_alternative_minutes", None)
+    base.pop("reason", None)
     if not all((leg.get("from_location"), leg.get("to_location"), leg.get("city"))):
         return {**base, "status": "pending", "reason": "地点坐标或城市待确认"}
     try:
@@ -195,6 +203,11 @@ async def query_transport_leg(leg: dict, *, budget=None) -> dict:
             reason = "地图服务暂时不可用"
     chosen = choose_option(options, preference, strict)
     if not chosen:
+        if (not reason and strict and preference in {"metro", "transit"} and leg.get("lodging_connection")
+                and haversine_km(leg["from_location"], leg["to_location"]) <= 1):
+            walk = await query_transport_leg({**leg, "preference": "walking"}, budget=budget)
+            if walk["status"] == "verified" and walk.get("duration_minutes") is not None:
+                base["walking_alternative_minutes"] = walk["duration_minutes"]
         return {**base, "status": "pending" if reason else "unavailable", "reason": reason or "该时段没有符合要求的路线"}
     result = {**base, **chosen, "source": "高德地图", "checked_at": datetime.now(timezone.utc).isoformat()}
     if chosen["mode"] in {"metro", "transit"} and not leg.get("departure_time"):

@@ -67,6 +67,12 @@ def test_map_catalog_matches_every_selectable_region(client):
     assets = "/assets/footprints/"
     catalog = client.get(assets + "catalog.json").json()
     cities = catalog["cities"]
+    assert set(catalog["frames"]) == {"national", *catalog["provinces"]}
+    assert {layer for layer, frame in catalog["frames"].items() if "inset" in frame} == {"national", "460000"}
+    for city in cities.values():
+        for projection in ("local", "national"):
+            x, y = city[projection]
+            assert 0 <= x <= 1000 and 0 <= y <= 660
     assert set(client.get(assets + "national.json").json()) == set(catalog["provinces"])
     for province in catalog["provinces"]:
         paths = client.get(assets + province + ".json").json()

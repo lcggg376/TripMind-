@@ -97,6 +97,8 @@ async def revision_snapshot_to_state(run: dict[str, Any], db_path=None) -> Trave
     if not base:
         raise ValueError("基础行程不存在")
     checkpoint = base.get("planner_state") or {}
+    from app.planning.stay import project_stay_and_titles
+    project_stay_and_titles(base["plan"])
     from app.planning.revision import current_revision_base
     from app.planning.stop_times import saved_stop_times
     current_route, current_pois, removed = current_revision_base(base, snapshot.get("revision_user_message") or snapshot.get("modification_notes", ""))
@@ -131,8 +133,8 @@ async def revision_snapshot_to_state(run: dict[str, Any], db_path=None) -> Trave
             or checkpoint.get("constraint_coverage")
             or []
         ),
-        weather_forecast=checkpoint.get("weather_forecast", []),
-        weather_note=checkpoint.get("weather_note"),
+        weather_forecast=plan.get("weather_forecast", checkpoint.get("weather_forecast", [])),
+        weather_note=plan.get("weather_note", checkpoint.get("weather_note")),
         max_per_day=checkpoint.get("max_per_day", 3),
         route_modify_opinion=f"【用户修改意见】{snapshot.get('modification_notes', '')}",
         modification_notes=snapshot.get("modification_notes"),
@@ -166,7 +168,7 @@ class PlanningFinalizer:
             raise RuntimeError("planning graph completed without an itinerary")
         itinerary_id = await asyncio.to_thread(self._persist, run, state)
         # Shadow profiles reuse the frozen pool but never delay the formal run.
-        if not state.revision_highlight_list:
+        if not (state.revision_highlight_list or state.revision_details_only):
             launch_shadow_profiles(itinerary_id, run["user_id"], state)
         await self.manager.publish(
             run["id"],
@@ -180,11 +182,16 @@ class PlanningFinalizer:
         )
         if run.get("conversation_id"):
             destination = str(state.destination or "这趟旅行")
+            message_text = (f"{destination}的行程资料已更新，可在行程管理中查看。" if state.revision_details_only else
+                            highlight_completion_message(destination, state.final_plan, state.revision_highlight_list)
+                            if state.revision_highlight_list else
+                            "\n".join([itinerary_completion_message(destination, state.final_plan), *state.guide_notices]))
+            if state.revision_dates_changed:
+                message_text = f"行程日期已改为 {state.travel_start_date} 至 {state.travel_end_date}。\n" + message_text
             message = await asyncio.to_thread(
                 ConversationRepository(self.manager.db_path).add_message,
                 run["user_id"], run["conversation_id"], "assistant",
-                (highlight_completion_message(destination, state.final_plan, state.revision_highlight_list) if state.revision_highlight_list else
-                 "\n".join([itinerary_completion_message(destination, state.final_plan), *state.guide_notices])),
+                message_text,
                 related_run_id=run["id"], related_itinerary_id=itinerary_id,
             )
             await self.manager.publish(
@@ -198,7 +205,7 @@ class PlanningFinalizer:
                     "related_itinerary_id": itinerary_id,
                 }, durable=True, validate_custom=False,
             )
-        if state.revision_highlight_list:
+        if state.revision_highlight_list or state.revision_details_only:
             return {"result_itinerary_id": itinerary_id}
         if self.tips_as_run:
             self.manager.create(
@@ -220,6 +227,9 @@ class PlanningFinalizer:
         return {"result_itinerary_id": itinerary_id}
 
     def _persist(self, run: dict[str, Any], state: TravelPlanState) -> str:
+        if state.revision_dates_changed:
+            from app.planning.revision_dates import check_saved_calendar
+            check_saved_calendar(state.final_plan, state.travel_start_date, state.travel_end_date)
         checkpoint = {
             key: value
             for key, value in state.model_dump(mode="json").items()
@@ -235,10 +245,13 @@ class PlanningFinalizer:
                                         (run["id"], run["user_id"])).fetchone()
                 if previous and previous[0]:
                     return previous[0]
-            if state.revision_highlight_list and state.parent_plan_id:
+            if (state.revision_highlight_list or state.revision_details_only) and state.parent_plan_id:
                 parent = load_itinerary(state.parent_plan_id, conn)
                 if parent and parent.get("planner_state"):
                     checkpoint = parent["planner_state"]
+                    if state.revision_details_only:
+                        checkpoint.update(weather_forecast=state.final_plan.get("weather_forecast", []),
+                                          weather_note=state.final_plan.get("weather_note"))
             itinerary_id = save_itinerary(
                 run["user_id"],
                 state.final_plan,
@@ -248,7 +261,7 @@ class PlanningFinalizer:
                 modification_notes=state.modification_notes,
                 planner_state=checkpoint,
             )
-            if state.revision_highlight_list and state.parent_plan_id:
+            if (state.revision_highlight_list or state.revision_details_only) and state.parent_plan_id:
                 fingerprint = route_fingerprint(state.final_plan)
                 previous = load_tip_enrichment(state.parent_plan_id, run["user_id"], fingerprint, conn)
                 if previous and previous.get("tips"):

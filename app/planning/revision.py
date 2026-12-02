@@ -15,6 +15,7 @@ from app.llm.factory import build_structured_llm
 from app.planning.candidate_builder import excluded_poi_names
 from app.planning.helpers import amap_key, ainvoke_structured, parse_iso_date
 from app.planning.schemas import TravelPlanState
+from app.planning.revision_dates import TripDateChange, apply_trip_dates, date_only_request
 from app.planning.stop_times import (
     apply_stop_times, displayed_stops, explicit_change_evidence, explicit_stop_times, mentions_clock,
     normalized, read_clock, recover_misread_bookings, replace_stop_time, resolve_stop, saved_stop_times,
@@ -49,6 +50,10 @@ class StopTimeChange(BaseModel):
 
 
 class RevisionSearchIntent(BaseModel):
+    trip_dates: TripDateChange | None = Field(default=None, description="本轮明确修改整趟行程的日期范围。单个景点、住宿、预约、询问天气的日期均不属于改期。")
+    refresh_weather: bool = Field(default=False, description="本轮要求查询或完善实际出行日期的天气")
+    lodging_query: str | None = Field(default=None, max_length=100, description="要补充或更换住宿时填写用户给出的酒店全名或住宿类型，例如民宿。泛指住处填住宿。")
+    details_only: bool = Field(default=False, description="只需补天气、共享住宿、住宿接驳或当地菜品，不改变游览地点、顺序和时间")
     needs_search: bool = False
     highlight_list: Literal["spots", "foods", "both"] | None = Field(default=None, description="纯清单修改：只标注已排的热门景点、只列当地菜品、或两类都要。还有其他要求时为空")
     requests_restaurants: bool = Field(default=False, description="本次明确要求寻找具体餐馆、门店或重新选择用餐地点")
@@ -128,6 +133,14 @@ def make_revision_prepare_node(model_name=None):
         turns = notes.split("【用户补充】")
         latest = turns[-1].strip()
         displayed = state.final_plan or state.revision_base_plan or {}
+        date_request = date_only_request(latest)
+        if date_request:
+            dates = await apply_trip_dates(state, displayed, date_request)
+            if len(displayed.get("days") or []) == dates["days"]:
+                return {**dates, "revision_time_only": True, "revision_details_only": False,
+                        "revision_highlight_list": None, "final_plan": dates["revision_base_plan"]}
+            return {**dates, "revision_time_only": False, "revision_details_only": False,
+                    "revision_highlight_list": None, "revision_needs_search": False}
         if displayed.get("days") and len(turns) == 1 and (scope := _explicit_highlight_list(latest)):
             return {"revision_highlight_list": scope}
         stops = displayed_stops(state)
@@ -159,6 +172,9 @@ def make_revision_prepare_node(model_name=None):
         llm = build_structured_llm(RevisionSearchIntent, provider="deepseek", model=model_name or os.getenv("PLANNING_AGENT_MODEL"),
                                    temperature=0, thinking=True)
         result = await ainvoke_structured(llm, [("system",
+            "明确改整趟旅行日期时提取 trip_dates，省略年份时按原行程年份理解；其他日期不要写入。"
+            "补充天气、推荐同一间民宿、完善住处到景点的交通属于行程资料，填对应的refresh_weather、lodging_query和details_only。"
+            "这些要求由天气查询、住宿地图搜索和交通服务处理。住处不加入景点搜索词。"
             "分析用户是在已有行程上补充说明，还是要改动路线。仅要求列出已有行程中的网红打卡点、当地菜品或小吃时，"
             "在highlight_list填写spots、foods或both，不搜新地点，也不找餐馆。若还要求增删或更换地点、调整时刻、饮食约束、推荐具体店铺"
             "或采用新攻略，则highlight_list留空。需要新增或替换景点时才搜索新景点；仅改时间或顺序不需要。"
@@ -166,8 +182,29 @@ def make_revision_prepare_node(model_name=None):
             "实际出现的地点名称，严禁把你推荐的地点当成用户点名。热门要求可提出城市代表地标搜索词。"
             "本轮有明确的景点或餐馆离开时刻、最迟到达或取消这些要求时写入stop_time_changes。"
             "这些不属于整个行程的起终点修改，也不是预约。询问、举例、预测、建议的时刻不是用户承诺。"),
-            ("human", f"城市：{state.destination}\n用户原话：{latest}\n当前地点："
+            ("human", f"城市：{state.destination}\n当前行程日期：{state.travel_start_date} 至 {state.travel_end_date}\n用户原话：{latest}\n当前地点："
              + "、".join(next(iter(visits.values()))[0] for visits in stops.values()))])
+        detail_updates = {}
+        if result.trip_dates and normalized(result.trip_dates.evidence) in normalized(latest) and result.trip_dates.evidence.strip():
+            detail_updates = await apply_trip_dates(state, displayed, result.trip_dates)
+            displayed = detail_updates["revision_base_plan"]
+        if result.refresh_weather or result.lodging_query or result.details_only:
+            plan = deepcopy(displayed)
+            if result.refresh_weather and not detail_updates and state.travel_start_date and state.travel_end_date:
+                from app.planning.helpers import refresh_plan_weather
+                detail_updates.update(await refresh_plan_weather(plan, state.destination, state.travel_start_date, state.travel_end_date))
+                plan.update(detail_updates)
+            if result.lodging_query:
+                from app.planning.stay import recommend_stay
+                await recommend_stay(plan, result.lodging_query.strip() or "住宿", state.destination)
+            detail_updates["revision_base_plan"] = plan
+            if result.details_only and not detail_updates.get("revision_dates_changed") and plan.get("days") and not (result.requests_restaurants or result.needs_search or result.explicit_places or explicit_times
+                    or result.appointment_changes or result.stop_time_changes or result.excluded_places or result.travel_start_endpoint
+                    or result.travel_end_endpoint or result.transport_preference or result.strict_transport is not None):
+                if result.highlight_list:
+                    from app.planning.highlight_lookup import complete_requested_highlights
+                    await complete_requested_highlights(plan, state.model_dump(), want_spots=result.highlight_list != "foods", want_foods=result.highlight_list != "spots")
+                return {**detail_updates, "revision_details_only": True, "final_plan": plan}
         explicit = [name for name in result.explicit_places if name and name in notes]
         excluded = [name for name in result.excluded_places if name and name in notes]
         other_changes = result.model_dump(exclude_defaults=True, exclude={"highlight_list", "explicit_places"})
@@ -228,7 +265,7 @@ def make_revision_prepare_node(model_name=None):
                 constraints.append({"category": "schedule_preference", "polarity": "require", "value_text": value})
         if result.appointment_changes:
             changes["effective_constraints"] = constraints
-        return {**recovered, **changes, "revision_time_only": False, "stop_time_requirements": requirements,
+        return {**recovered, **changes, **detail_updates, "revision_details_only": False, "revision_time_only": False, "stop_time_requirements": requirements,
                 "revision_requests_restaurants": result.requests_restaurants,
                 "revision_needs_search": search, "revision_search_queries": queries,
                 "revision_explicit_places": explicit,

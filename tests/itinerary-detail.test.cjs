@@ -10,6 +10,23 @@ function client() {
   return ctx;
 }
 
+test("a shared stay has a single unnumbered marker on every day and weather follows its date", () => {
+  const loc = {lng: 112.97, lat: 28.19};
+  const stay = {name: "坡子街民宿", poi_id: "hotel-id", ...loc};
+  const timeline = [{name: "民宿别名", id: "hotel-id", type: "attraction", location: loc},
+    {name: "五一广场", type: "attraction", location: {lng: 113, lat: 28.2}}];
+  const plan = client().adaptPlan({hotel: stay.name, hotel_location: stay, start_date: "2026-12-06",
+    days: [{timeline}, {timeline: timeline.slice(1), transport_legs: [{from_name: stay.name, from_location: loc}]}],
+    weather_forecast: [{date: "2026-12-07", day_weather: "小雨", day_temp: 3, night_temp: 0}]});
+  for (const day of plan.days) {
+    assert.deepEqual(Array.from(day.mapPoints, p => p.kind), ["attraction", "hotel"]);
+    assert.equal(day.mapPoints[1].name, stay.name);
+  }
+  assert.equal(plan.weather[0], null);
+  assert.equal(plan.weather[1].text, "小雨");
+  assert.equal(plan.weather[1].lo, 0);
+});
+
 test("only single-note links or known share links become clickable", () => {
   const { guideNoteUrl } = client();
   assert.equal(guideNoteUrl("https://www.xiaohongshu.com/explore/abc123?xsec_token=x"), "https://www.xiaohongshu.com/explore/abc123?xsec_token=x");
@@ -44,18 +61,24 @@ test("page termination after the second persisted leg stops further requests", a
 test("map SDK receives each persisted route piece unchanged and clears it when geometry is absent", async () => {
   const ctx = client();
   const polylines = [];
+  const markers = [];
   ctx.cssColor = (_, fallback) => fallback;
   ctx.ensureAMap = async () => ({
     Map: class { clearMap() { polylines.length = 0; } add() {} setFitView() {} },
-    Marker: class { on() {} },
+    Marker: class { constructor(options) { markers.push(options); } on() {} },
     InfoWindow: class { close() {} }, Pixel: class {},
     Polyline: class { constructor(options) { polylines.push(options.path); } },
   });
   const container = { isConnected: true };
-  const pins = [{ name: "外滩", lng: 121, lat: 31 }];
+  const pins = [{ name: "江边民宿", lng: 121.01, lat: 31, kind: "hotel" }, { name: "外滩", lng: 121, lat: 31 }];
   const geometry = [[[121, 31], [121.002, 31.004]], [[121.003, 31.005], [121.007, 31.01]]];
   assert.equal(await ctx.initAmapForDay(container, pins, geometry), true);
   assert.deepEqual(polylines, geometry);
+  assert.equal(markers[0].title, "住宿 · 江边民宿");
+  assert.match(markers[0].content, /<svg/);
+  assert.match(markers[0].content, /border-radius:8px/);
+  assert.match(markers[1].content, /border-radius:50%/);
+  assert.match(markers[1].content, />1<\/span>/);
   await ctx.initAmapForDay(container, pins, []);
   assert.deepEqual(polylines, []);
 });

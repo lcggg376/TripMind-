@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from app.core.database import get_conn
-from app.planning.helpers import haversine_km
+from app.planning.helpers import haversine_km, weather_by_trip_day
 from app.planning.optimizer import AttractionSubsetOptimizer, daily_bounds_from_constraints
 from app.planning.restaurant_enrichment import route_fingerprint
 from app.planning.schemas import TravelPlanState
@@ -106,7 +106,7 @@ async def _run_shadow(
             days=state.days,
             habit_preference=state.habit_preference,
             max_per_day=state.max_per_day,
-            weather_by_day={index + 1: item for index, item in enumerate(state.weather_forecast)},
+            weather_by_day=weather_by_trip_day(state.weather_forecast, state.travel_start_date),
             travel_start_date=state.travel_start_date,
             user_daily_min=user_min,
             user_daily_max=user_max,

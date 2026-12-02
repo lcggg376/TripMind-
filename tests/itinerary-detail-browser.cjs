@@ -36,12 +36,13 @@ async function exercise(browser, width) {
   const thirdRequested = new Promise(resolve => { signalThird = resolve; });
   const plan = () => {
     const value = {
-    destination: "上海", days_count: 2, management,
+    destination: "上海", days_count: 2, management, start_date: "2026-12-06", weather_note: "部分日期超出天气预报范围",
+    weather_forecast: [{date: "2026-12-06", day_weather: "小雨", day_temp: 12, night_temp: 8}],
     hotel: "江边民宿", hotel_location: {name: "江边民宿", address: "沿江路 1 号", lat: 31.12, lng: 121.42},
     guide_sources: [{ id: "s", kind: "snippet", title: "上海笔记", url: noteUrl, excerpt: "沿江散步" },
       { id: "food", kind: "user_text", title: "午餐资料", excerpt: "上海生煎" }],
     guide_adoptions: [{ name: "外滩", day: 1, source_ids: ["s"] }],
-    days: [{ checkin_spots: ["外滩"], local_foods: ["生煎"], highlight_sources: { "外滩": noteUrl, "生煎": "food" }, timeline: names.map((name, i) =>
+    days: [{ checkin_spots: ["外滩"], local_foods: ["生煎"], food_budgets: {"生煎": "10–20 元/份"}, highlight_sources: { "外滩": noteUrl, "生煎": "food" }, timeline: names.map((name, i) =>
       ({ name, type: "attraction", start_time: "10:00", location: { lng: 121 + i * .01, lat: 31 + i * .01 } })),
       transport_legs: names.slice(1).map((name, i) => ({ leg_id: "leg" + i, from_name: names[i], to_name: name,
         ...(i === 0 && completed ? firstLeg : i === 1 && completed >= 2
@@ -134,13 +135,13 @@ async function exercise(browser, width) {
       ["确认调整内容", "整理每日打卡景点和当地美食"]);
     assert.equal(logs.filter(e => e.p.includes("/transport/")).length, 0);
     assert.equal(await page.locator(".map-legend").getByText("住宿").count(), 1);
-    assert.equal(await page.locator(".map-canvas svg text").filter({hasText: "住"}).count(), 2);
+    assert.equal(await page.locator(".map-canvas svg title").filter({hasText: "住宿 · 江边民宿"}).count(), 1);
     const highlights = page.locator(".trip-local");
     assert.equal(await highlights.getByRole("link", { name: "外滩" }).getAttribute("href"), noteUrl);
     assert.ok(await highlights.evaluate(el => !!(el.compareDocumentPosition(document.querySelector(".trip-checks")) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await page.getByRole("tab", { name: /Day 2/ }).click();
     assert.equal(await page.locator(".map-legend").getByText("住宿").count(), 1);
-    assert.equal(await page.locator(".map-canvas svg text").filter({hasText: "住"}).count(), 2);
+    assert.equal(await page.locator(".map-canvas svg title").filter({hasText: "住宿 · 江边民宿"}).count(), 1);
     for (const group of ["热门打卡景点", "当地美食"]) {
       await highlights.getByRole("region", { name: group }).getByText("待补充", { exact: true }).waitFor();
     }
@@ -153,6 +154,14 @@ async function exercise(browser, width) {
     assert.match(await leg.innerText(), /换乘 · 上海市中心换乘示例站/);
     assert.equal(await page.locator(".trip-local li").allTextContents().then(x => x.join("、")), "外滩、生煎");
     await page.getByRole("button", { name: "展开行程管理" }).click();
+    await page.getByRole("button", { name: "餐饮", exact: true }).click();
+    assert.match(await page.locator(".trip-management-card").innerText(), /生煎[\s\S]*10–20 元\/份/);
+    await page.getByRole("button", { name: "天气", exact: true }).click();
+    assert.match(await page.locator(".trip-management-card").innerText(), /小雨 · 白天 12° \/ 夜间 8°/);
+    await page.getByRole("button", { name: "住宿", exact: true }).click();
+    assert.match(await page.locator(".trip-management-card").innerText(), /江边民宿[\s\S]*沿江路 1 号/);
+    await page.getByRole("button", { name: "交通", exact: true }).click();
+    assert.match(await page.locator(".trip-management-card").innerText(), /外滩 → 博物馆[\s\S]*25 分钟/);
     await page.getByRole("button", { name: "预订", exact: true }).click();
     await page.getByRole("button", { name: "添加", exact: true }).click();
     await page.getByLabel("名称", { exact: true }).fill("博物馆预约");

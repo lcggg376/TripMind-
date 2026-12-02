@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 
 from app.planning.local_highlights import project_highlights
+from app.planning.stay import project_stay_and_titles
 
 
 def legs_of(plan):
@@ -19,6 +20,7 @@ def progress(plan):
 
 def refresh_details(plan, state, previous=None, *, restart=False):
     from app.planning.transport import build_transport_legs
+    project_stay_and_titles(plan)
 
     # Only the persisted version can supply reusable answers on manual edits.
     stored = defaultdict(deque)
@@ -32,7 +34,7 @@ def refresh_details(plan, state, previous=None, *, restart=False):
         current = []
         for leg in expected:
             matches = stored[day.get("day", i), leg["leg_id"]]
-            current.append(matches.popleft() if matches else leg)
+            current.append({**matches.popleft(), "lodging_connection": leg["lodging_connection"]} if matches else leg)
         day["transport_legs"] = current
     if plan.get("days"):
         from app.planning.transport_schedule import recheck_saved_transport

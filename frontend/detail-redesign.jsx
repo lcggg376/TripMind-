@@ -3,7 +3,7 @@
 const transportModeNames = { metro: "地铁", bus: "公交", walking: "步行", transit: "公共交通", driving: "驾车", taxi: "打车", transfer: "换乘" };
 
 function TransportLeg({ leg, selected, onMap }) {
-  const mode = transportModeNames[leg.mode] || "交通";
+  const mode = transportModeNames[leg.mode] || transportModeNames[leg.preference] || "交通";
   const status = { pending: "待查询", unavailable: "暂无可用路线", partial: "部分信息待核实" }[leg.status];
   const segments = Array.isArray(leg.segments) ? leg.segments : [];
   let previousRide = null;
@@ -11,7 +11,8 @@ function TransportLeg({ leg, selected, onMap }) {
     <summary><strong>{leg.from_name} → {leg.to_name}</strong><span>{[mode,
       Number.isFinite(leg.duration_minutes) ? `全程约 ${leg.duration_minutes} 分钟` : "耗时待核实",
       Number.isFinite(leg.station_count) && leg.station_count > 0 && `共 ${leg.station_count} 站`,
-      Number.isFinite(leg.transfers) && leg.transfers > 0 && `换乘 ${leg.transfers} 次`, status].filter(Boolean).join(" · ")}</span>
+      Number.isFinite(leg.transfers) && leg.transfers > 0 && `换乘 ${leg.transfers} 次`, status,
+      Number.isFinite(leg.walking_alternative_minutes) && `步行备选约 ${leg.walking_alternative_minutes} 分钟`].filter(Boolean).join(" · ")}</span>
       {leg.arrival_check?.message && <span>{leg.arrival_check.message}</span>}</summary>
     {leg.departure_time && <p>计划 {leg.departure_time} 出发</p>}
     {leg.reason && <p>{leg.reason}</p>}
@@ -33,7 +34,7 @@ function TransportLeg({ leg, selected, onMap }) {
       </li>;
     })}</ol>}
     {leg.geometry?.some(path => path.length > 1)
-      ? <button type="button" onClick={onMap}>{selected ? "显示全天地图" : "在地图上查看本段"}</button>
+      ? onMap && <button type="button" onClick={onMap}>{selected ? "显示全天地图" : "在地图上查看本段"}</button>
       : <small>暂无已核实轨迹，地图仅显示已知点位。</small>}
   </details>;
 }
@@ -98,6 +99,7 @@ function RedesignTimeline({ items, legs = [], selectedIndex, onSelect, onNav, ac
         <div className="rd-stop-card"><div className="rd-stop-copy"><h4>备注</h4><p style={{whiteSpace: "pre-wrap"}}>{item.content}</p></div></div>
       </article>;
       const isMeal = item.type !== "attraction";
+      const stopIcon = item.isStay ? "bed" : isMeal ? "utensils" : "location";
       const note = item.note || item.reason || item.address || item.addr
         || (["queued", "running"].includes(tipStatus)
           ? "小七正在整理这处地点的旅行贴士…"
@@ -108,11 +110,11 @@ function RedesignTimeline({ items, legs = [], selectedIndex, onSelect, onNav, ac
       return <React.Fragment key={`${item.name || item.type}-${index}`}>
         <article className={`rd-stop${selectedIndex === index ? " is-selected" : ""}`} tabIndex="0" role="button" aria-label={`查看${item.name || "地点"}`} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(index); } }} onClick={() => onSelect(index)}>
           <time><strong>{item.start || (item.type === "lunch" ? "午餐" : item.type === "dinner" ? "晚餐" : "待定")}</strong><span>{index === 0 ? "出发" : "之后"}</span></time>
-          <span className={`rd-stop-node${isMeal ? " is-meal" : ""}`}><UiIcon name={isMeal ? "utensils" : "location"} size={14} /></span>
+          <span className={`rd-stop-node${isMeal ? " is-meal" : ""}`}><UiIcon name={stopIcon} size={14} /></span>
           <div className="rd-stop-card">
-            <span className={`rd-stop-icon ${isMeal ? "ochre" : index % 3 === 0 ? "terracotta" : index % 3 === 1 ? "sage" : "ink"}`}><UiIcon name={isMeal ? "utensils" : index % 2 ? "map" : "location"} size={17} /></span>
+            <span className={`rd-stop-icon ${isMeal ? "ochre" : index % 3 === 0 ? "terracotta" : index % 3 === 1 ? "sage" : "ink"}`}><UiIcon name={item.isStay || isMeal ? stopIcon : index % 2 ? "map" : "location"} size={17} /></span>
             <div className="rd-stop-copy">
-              <div className="rd-stop-meta"><span>{isMeal ? "本地风味" : "人文漫游"}</span><small>建议停留 {duration}</small></div>
+              <div className="rd-stop-meta"><span>{item.isStay ? "住宿" : isMeal ? "本地风味" : "人文漫游"}</span><small>建议停留 {duration}</small></div>
               <h4>{item.name || "待安排地点"}</h4><p className="sl-stop-summary">{summary}</p>{warning && <p className="sl-stop-warning"><UiIcon name="alert" size={12} />{warning}</p>}
 
             </div><UiIcon className="rd-stop-chevron" name="arrow-right" size={16} />
@@ -143,8 +145,25 @@ function StudioPlacePhoto({ name, photo }) {
 
 function ProfileModal({ currentUsername, onClose, onLogout }) {
   const dialogRef = React.useRef(null);
-  useDialogFocus(dialogRef, onClose);
-  return <div className="rd-profile-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section ref={dialogRef} tabIndex="-1" className="studio-profile-modal" role="dialog" aria-modal="true" aria-label="我的旅行画像"><button className="studio-profile-close" onClick={onClose} aria-label="关闭用户画像"><UiIcon name="close" size={20} /></button><ProfilePage currentUsername={currentUsername} />{onLogout && <footer className="profile-account-actions"><button onClick={onLogout}>退出登录</button></footer>}</section></div>;
+  const [atlasOpen, setAtlasOpen] = React.useState(false);
+  const returnToProfile = () => {
+    setAtlasOpen(false);
+    requestAnimationFrame(() => dialogRef.current?.querySelector(".footprint-entry")?.focus());
+  };
+  useDialogFocus(dialogRef, atlasOpen ? returnToProfile : onClose);
+  return <div className={atlasOpen ? "fp-screen-backdrop" : "rd-profile-backdrop"} onMouseDown={event => {
+    if (!atlasOpen && event.target === event.currentTarget) onClose();
+  }}>
+    <section ref={dialogRef} tabIndex="-1" className={atlasOpen ? "fp-screen" : "studio-profile-modal"}
+      role="dialog" aria-modal="true" aria-label={atlasOpen ? "旅行足迹" : "我的旅行画像"}>
+      <div hidden={atlasOpen}>
+        <button className="studio-profile-close" onClick={onClose} aria-label="关闭用户画像"><UiIcon name="close" size={20} /></button>
+        <ProfilePage currentUsername={currentUsername} atlasOpen={atlasOpen} onOpenAtlas={() => setAtlasOpen(true)} />
+        {onLogout && <footer className="profile-account-actions"><button onClick={onLogout}>退出登录</button></footer>}
+      </div>
+      {atlasOpen && <FootprintAtlas onBack={returnToProfile} />}
+    </section>
+  </div>;
 }
 
 const StudioPlanEditor = React.forwardRef(function StudioPlanEditor({ plan, planId, dayIdx, currentUsername, onSaved, onClose, toolbarHost, onSearch, onPreview }, ref) {
@@ -253,9 +272,9 @@ function StudioPlanNotes({ plan, planId, onNotice, onSaved }) {
     <button disabled={searching || !hotel.trim()} onClick={async () => { setSearching(true); setHotelError(""); try { setHotelResults(await searchPoi(plan.destination, hotel.trim(), "hotel")); } catch (err) { setHotelError(err.message || "住宿地点搜索失败"); } finally { setSearching(false); } }}>{searching ? "正在查找…" : "查找住宿地点"}</button>
     {hotelLocation && <p>地图位置已选择：{hotelLocation.name}{hotelLocation.address && ` · ${hotelLocation.address}`}</p>}
     {hotelError && <p role="alert">{hotelError}</p>}
-    {hotelResults.map((point, i) => <button key={point.id || i} className="sl-poi-result" onClick={() => { if (!point.location || !Number.isFinite(point.location.lat) || !Number.isFinite(point.location.lng)) { setHotelError("该地点没有坐标，请选择其他结果"); return; } setHotel(point.name); setHotelLocation({name: point.name, address: point.address || "", ...point.location}); setHotelResults([]); setHotelError(""); }}><strong>{point.name}</strong><span>{point.address || ""}</span><em>选择并在地图标记</em></button>)}
+    {hotelResults.map((point, i) => <button key={point.id || i} className="sl-poi-result" onClick={() => { if (!point.location || !Number.isFinite(point.location.lat) || !Number.isFinite(point.location.lng)) { setHotelError("该地点没有坐标，请选择其他结果"); return; } setHotel(point.name); setHotelLocation({name: point.name, poi_id: point.id || undefined, address: point.address || "", ...point.location}); setHotelResults([]); setHotelError(""); }}><strong>{point.name}</strong><span>{point.address || ""}</span><em>选择并在地图标记</em></button>)}
     <label>旅行备注<textarea value={notes} onChange={event => setNotes(event.target.value)} placeholder="记录这趟旅行的小事" /></label>
-    <button disabled={saving} onClick={async () => { setSaving(true); try { await savePlanMetadata(planId, { hotel, notes, hotel_location: hotelLocation }); const data = await getHistoryItem(planId); onSaved(data.plan); onNotice("住宿和备注已保存"); } catch (err) { onNotice(err.message || "保存失败"); } finally { setSaving(false); } }}>{saving ? "保存中…" : "保存住宿与备注"}</button>
+    <button disabled={saving} onClick={async () => { setSaving(true); try { const changedStay = hotel !== plan.hotel || JSON.stringify(hotelLocation) !== JSON.stringify(plan.hotel_location); await savePlanMetadata(planId, changedStay ? { hotel, notes, hotel_location: hotelLocation } : { notes }); const data = await getHistoryItem(planId); onSaved(data.plan, changedStay); onNotice("住宿和备注已保存"); } catch (err) { onNotice(err.message || "保存失败"); } finally { setSaving(false); } }}>{saving ? "保存中…" : "保存住宿与备注"}</button>
   </section>;
 }
 
@@ -444,7 +463,6 @@ function TripDetailPage({ plan: planProp, planId: planIdProp, onRequestModify, c
   const completedLegs = allLegs.filter(leg => ["verified", "partial"].includes(leg.status)).length;
   const progress = plan._raw?.transport_progress || { total: allLegs.length, completed: completedLegs, pending: allLegs.length - completedLegs };
   const selected = day.items?.[selectedIndex] || day.items?.[0] || null;
-  const weather = plan.weather?.[dayIdx] || plan.weather?.[0];
   const candidates = plan.candidate_spots || [];
   const coverBadges = (plan.badges || []).slice(0, 3);
   const displayDateRange = (() => {
@@ -502,6 +520,19 @@ function TripDetailPage({ plan: planProp, planId: planIdProp, onRequestModify, c
     catch (error) { setTipError(error.message || "生成失败，请重试"); }
     finally { setTipBusy(false); }
   };
+  const exportJournal = async (wholeTrip, format) => {
+    setMenu(null);
+    setExportBusy(true);
+    setExportError("");
+    try {
+      const number = wholeTrip ? null : (plan._raw?.days?.[dayIdx]?.day || dayIdx + 1);
+      await downloadItinerary(planId, number, format, plan.destination);
+    } catch (error) {
+      setExportError(error.message || "导出失败");
+    } finally {
+      setExportBusy(false);
+    }
+  };
   const optimize = async (revert = false) => {
     stopChecks();
     setOptimizing(true); setActionError(""); setRetryRevert(revert); setMenu(null);
@@ -548,14 +579,25 @@ function TripDetailPage({ plan: planProp, planId: planIdProp, onRequestModify, c
             {overviewOpen && <div className="sl-overview"><div className="rd-cover" style={{ backgroundImage: `linear-gradient(100deg, rgba(21,26,32,.82), rgba(21,26,32,.22))${plan.days.flatMap(item => item.items).find(item => item.photo)?.photo ? `, url("${plan.days.flatMap(item => item.items).find(item => item.photo).photo}")` : ""}` }}><div><small>ITINERARY · 行程总览</small><p>{displayDateRange}</p><p>{coverBadges.map((badge, index) => <span key={index}>{badge}</span>)}</p></div></div></div>}
             <nav className="rd-day-tabs sl-day-tabs" role="tablist" aria-label="行程日期">{plan.days.map((item, index) => {
               const forecast = plan.weather?.[index];
-              return <button key={index} role="tab" aria-selected={dayIdx === index} disabled={optimizing} className={dayIdx === index ? "active" : ""} onClick={() => changeDay(index)}><div><strong>Day {index + 1} <span>{item.date}</span></strong><small><WeatherGlyph value={forecast?.icon || forecast?.text} size={14} />{forecast?.text || "天气待定"}{forecast?.hi != null ? ` ${forecast.hi}° / ${forecast.lo ?? "—"}°` : ""}</small></div><i /></button>;
+              return <button key={index} role="tab" aria-selected={dayIdx === index} disabled={optimizing} className={dayIdx === index ? "active" : ""} onClick={() => changeDay(index)}><div><strong>Day {index + 1} <span>{item.date}</span></strong><small>{forecast && <WeatherGlyph value={forecast.text} size={14} />}{forecast?.text || missingWeatherLabel(plan._raw?.weather_note)}{forecast && ` ${forecast.hi}° / ${forecast.lo}°`}</small></div><i /></button>;
             })}</nav>
           </div>
 
           <nav className="mobile-detail-tabs" aria-label="行程视图">{[{id:"route",label:"路线"},{id:"map",label:"地图"}].map(item => <button key={item.id} aria-pressed={mobileDetail === item.id} onClick={() => setMobileDetail(item.id)}>{item.label}</button>)}</nav>
           <div className={`rd-detail-body sl-detail-body${drawer ? " has-drawer" : ""}`}>
-            <section className="rd-route-column"><header><div><small>第 {dayIdx + 1} 天 · {day.items.length} 个安排</small><h3>{day.theme || `Day ${dayIdx + 1} 的旅行安排`}</h3></div>{!editing && <div className="sl-menu-wrap"><button className="sl-day-more" aria-label="当天路线操作" aria-expanded={menu === "day"} disabled={optimizing} onClick={() => setMenu(menu === "day" ? null : "day")}><UiIcon name="menu" size={16} /></button>{menu === "day" && <div className="sl-menu"><button onClick={() => optimize()}>优化当天路线</button>{originalDays[dayIdx] && <button onClick={() => optimize(true)}>撤回路线优化</button>}<button onClick={() => { beginEdit(); openDrawer({ type: "search", target: { dayIdx, index: null, type: "attraction" } }); }}>添加地点</button>{["pdf", "png"].map(format => <button key={format} disabled={!planId || exportBusy} onClick={async () => { setMenu(null); setExportBusy(true); setExportError(""); try { await downloadItineraryDay(planId, dayIdx + 1, format); } catch (error) { setExportError(error.message || "导出失败"); } finally { setExportBusy(false); } }}>导出当天 {format.toUpperCase()}</button>)}</div>}</div>}</header>
-              {exportBusy && <p role="status">正在生成当天行程…</p>}
+            <section className="rd-route-column"><header><div><small>第 {dayIdx + 1} 天 · {day.items.length} 个安排</small><h3>{day.theme || `Day ${dayIdx + 1} 的旅行安排`}</h3></div>{!editing && <div className="sl-menu-wrap">
+              <button className="sl-day-more" aria-label="当天路线操作" title="路线操作与手帐导出" aria-expanded={menu === "day"} disabled={optimizing} onClick={() => setMenu(menu === "day" ? null : "day")}><UiIcon name="menu" size={16} /></button>
+              {menu === "day" && <div className="sl-menu">
+                <button onClick={() => optimize()}>优化当天路线</button>
+                {originalDays[dayIdx] && <button onClick={() => optimize(true)}>撤回路线优化</button>}
+                <button onClick={() => { beginEdit(); openDrawer({ type: "search", target: { dayIdx, index: null, type: "attraction" } }); }}>添加地点</button>
+                {[false, true].map(wholeTrip => ["pdf", "png"].map(format =>
+                  <button key={String(wholeTrip) + format} disabled={!planId || exportBusy} onClick={() => exportJournal(wholeTrip, format)}>
+                    导出{wholeTrip ? "整趟" : "当天"} {format.toUpperCase()}
+                  </button>))}
+              </div>}
+            </div>}</header>
+              {exportBusy && <p role="status">正在生成旅行手帐…</p>}
               {exportError && <p role="alert" className="sl-error">{exportError}</p>}
               {detailOnly && !editing && <TripManagement plan={plan} planId={planId} dayIdx={dayIdx} section={managementSection} onSection={setManagementSection} onSaved={raw => { setPlan(adaptPlan(raw, currentUsername)); onPlanChange?.(raw, planId); }} onLodging={() => openDrawer({ type: "notes" })} onEdit={() => { setManagementSection("itinerary"); beginEdit(); }} />}
               <div hidden={detailOnly && managementSection !== "itinerary" && !editing}>
@@ -575,11 +617,11 @@ function TripDetailPage({ plan: planProp, planId: planIdProp, onRequestModify, c
 
             <section className="rd-map-column" aria-label={`Day ${dayIdx + 1} 路线地图`}>
               <MapPanel day={day} dayIdx={dayIdx} workbenchControls selectedLocation={selected?.location} navPair={activeNavPair} onNavClear={() => { setActiveNavKey(null); setActiveNavPair(null); }} />
-              {selected && !drawer && <button className="sl-map-summary" onClick={() => openDrawer({ type: "place" })}><UiIcon name="location" size={15} /><strong>{selected.name}</strong><span>{itemDuration(selected)}</span><UiIcon name="chevron-up" size={15} /></button>}
+              {selected && !drawer && <button className="sl-map-summary" onClick={() => openDrawer({ type: "place" })}><UiIcon name={selected.isStay ? "bed" : "location"} size={15} /><strong>{selected.name}</strong><span>{itemDuration(selected)}</span><UiIcon name="chevron-up" size={15} /></button>}
               <aside hidden={!drawer} ref={drawerRef} tabIndex="-1" className="sl-drawer" role="region" aria-label={drawerTitle}>
                 <header><div><h3>{drawerTitle}</h3></div><button aria-label="关闭详情抽屉" onClick={closeDrawer}><UiIcon name="close" size={18} /></button></header>
                 <div className="sl-drawer-body">
-                  <div hidden={drawer?.type !== "notes"}><StudioPlanNotes key={planId} plan={plan} planId={planId} onNotice={showNotice} onSaved={raw => { setPlan(adaptPlan(raw, currentUsername)); onPlanChange?.(raw, planId); }} /></div>
+                  <div hidden={drawer?.type !== "notes"}><StudioPlanNotes key={planId} plan={plan} planId={planId} onNotice={showNotice} onSaved={(raw, changedStay) => { setPlan(adaptPlan(raw, currentUsername)); onPlanChange?.(raw, planId); if (changedStay && raw.hotel_location) void checkRoutes("continue", true); }} /></div>
                   {drawer?.type === "place" && selected && <div className="sl-place-details">
                     <StudioPlacePhoto key={`${selected.name}:${selected.photo || ""}`} name={selected.name} photo={selected.photo} />
                     <p className="sl-place-duration">{itemDuration(selected)}{selected.rating != null ? ` · ${selected.rating} 分` : ""}</p>

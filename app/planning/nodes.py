@@ -59,6 +59,7 @@ from app.planning.helpers import (
     fetch_city_spots_async,
     fetch_weather_for_dates,
     fetch_weather_for_dates_async,
+    weather_by_trip_day,
     filter_by_rating,
     format_spots_for_llm,
     format_weather_for_llm,
@@ -354,10 +355,7 @@ async def optimize_attractions_node(state: TravelPlanState) -> dict[str, Any]:
     optimizer = AttractionSubsetOptimizer(
         state.scoring_profile_version, consistent_objective=state.planning_variant == 'C'
     )
-    weather_by_day = {
-        index + 1: weather
-        for index, weather in enumerate(state.weather_forecast or [])
-    }
+    weather_by_day = weather_by_trip_day(state.weather_forecast, state.travel_start_date)
     user_daily_min, user_daily_max = daily_bounds_from_constraints(state.effective_constraints)
     try:
         result = await asyncio.to_thread(
@@ -496,7 +494,7 @@ def make_planner_node(model_name: str | None):
         weather_text = format_weather_for_llm(state.weather_forecast)
         weather_block = (
             f"\n\n出行天气预报：\n{weather_text}"
-            if weather_text else "\n\n（无天气信息，按晴天规划）"
+            if weather_text else "\n\n（暂无出行日期的天气预报，请保留天气的不确定性）"
         )
 
         # 历轮沟通记录：让 Planner 知道自己已响应了哪些意见
@@ -1124,7 +1122,7 @@ def _finalize_impl(state: TravelPlanState) -> dict[str, Any]:
         "effective_constraints": state.effective_constraints,
         "constraint_coverage": state.constraint_coverage,
         "planning_notes": [
-            "住宿偏好已作为出行建议保留；当前版本未接入酒店搜索或预订数据。"
+            "已记录住宿偏好，可在行程管理中选择住处并核对预订。"
             for item in state.effective_constraints
             if item.get("category") == "accommodation_preference"
         ][:1],
@@ -1181,9 +1179,11 @@ def _finalize_impl(state: TravelPlanState) -> dict[str, Any]:
     history = state.history + ["finalize：已组装最终计划"]
     # 规划过程日志随 plan 一起落库，历史详情页回看时可还原完整规划过程
     final_plan["history"] = history
-    for key in ("hotel", "hotel_location", "notes", "management"):
+    for key in ("hotel", "hotel_location", "hotel_suggested", "lodging_note", "notes", "management"):
         if key in state.revision_base_plan:
             final_plan[key] = state.revision_base_plan[key]
+    from app.planning.stay import project_stay_and_titles
+    project_stay_and_titles(final_plan)
     updates = {"final_plan": final_plan, "history": history}
     if state.planning_variant == "A" and final_plan["quality_report"] != state.quality_report:
         updates.update(approved=final_plan["approved"], quality_report=final_plan["quality_report"],

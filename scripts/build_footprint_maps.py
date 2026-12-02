@@ -61,7 +61,7 @@ def save(name, value):
     (OUTPUT / name).write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
-def save_shapes(name, records):
+def projection(records):
     points = [point for _, outlines in records for ring in outlines for point in ring]
     xs, ys = zip(*points)
     west, east, south, north = min(xs), max(xs), min(ys), max(ys)
@@ -69,14 +69,50 @@ def save_shapes(name, records):
     scale = min(940 / ((east - west) * aspect), 600 / (north - south))
     offset_x = (1000 - (east - west) * aspect * scale) / 2
     offset_y = (660 - (north - south) * scale) / 2
+    def project(x, y):
+        return ((x-west)*aspect*scale+offset_x, (north-y)*scale+offset_y)
+    return project
+
+
+def city_anchor(outlines):
+    # Use the main polygon, not the bounding box of scattered coastal islands.
+    def signed_area(ring):
+        return sum(x*v - u*y for (x, y), (u, v) in zip(ring, ring[1:]))
+
+    main = max(outlines, key=lambda ring: abs(signed_area(ring)))
+    south, north = min(y for x, y in main), max(y for x, y in main)
+    best = None
+    for fraction in (.5, .4, .6, .3, .7):
+        y = south + fraction * (north-south)
+        def crossings(rings):
+            return sorted(x+(y-b)*(u-x)/(v-b) for ring in rings
+                          for (x,b),(u,v) in zip(ring,ring[1:]) if (b > y) != (v > y))
+        xs = crossings(outlines)
+        main_xs = crossings([main])
+        for left, right in zip(xs[::2], xs[1::2]):
+            x = (left+right)/2
+            if any(a <= x <= b for a,b in zip(main_xs[::2],main_xs[1::2])):
+                score = (right-left) * (1-abs(.5-fraction))
+                if best is None or score > best[0]:
+                    best = (score, x, y)
+    return best[1:] if best else main[0]
+
+
+def save_shapes(name, records, project):
     paths = {}
     for code, outlines in records:
         parts = []
         for ring in outlines:
-            pixels = [f"{(x-west)*aspect*scale+offset_x:.1f},{(north-y)*scale+offset_y:.1f}" for x, y in ring]
+            pixels = ["%.1f,%.1f" % project(x, y) for x, y in ring]
             parts.append("M" + " ".join(pixels) + "Z")
         paths[code] = "".join(parts)
     save(name + ".json", paths)
+
+
+def map_frame(points, project, padding=4):
+    xs, ys = zip(*(project(x, y) for x, y in points))
+    return [round(v, 2) for v in (min(xs)-padding, min(ys)-padding,
+                                  max(xs)-min(xs)+2*padding, max(ys)-min(ys)+2*padding)]
 
 
 def build(china, taiwan):
@@ -99,9 +135,24 @@ def build(china, taiwan):
     for code, name, aliases, outlines in taiwan_counties(taiwan):
         cities[code] = {"name": name, "province": "710000", "aliases": aliases}
         layers["710000"].append((code, outlines))
+    national = projection(layers["national"])
+    frames = {}
     for layer, records in layers.items():
-        save_shapes(layer, records)
-    save("catalog.json", {"provinces": provinces, "cities": dict(sorted(cities.items()))})
+        project = projection(records)
+        save_shapes(layer, records, project)
+        if layer != "national":
+            for code, outlines in records:
+                anchor = city_anchor(outlines)
+                cities[code]["national"] = [round(v, 2) for v in national(*anchor)]
+                cities[code]["local"] = [round(v, 2) for v in project(*anchor)]
+        points = [point for _, outlines in records for ring in outlines for point in ring]
+        if layer in ("national", "460000"):
+            # Display the southern islands at a separate scale while keeping all boundaries.
+            frames[layer] = {"main": map_frame((p for p in points if p[1] >= 17), project),
+                             "inset": map_frame([(105, 25), (125, 3)], project, 1)}
+        else:
+            frames[layer] = {"main": map_frame(points, project)}
+    save("catalog.json", {"provinces": provinces, "cities": dict(sorted(cities.items())), "frames": frames})
 
 
 if __name__ == "__main__":

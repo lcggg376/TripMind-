@@ -16,8 +16,9 @@ function authHeaders() {
   return a ? { "Authorization": "Bearer " + a.token } : {};
 }
 
-async function downloadItineraryDay(planId, day, format) {
-  const params = new URLSearchParams({ day: String(day), format });
+async function downloadItinerary(planId, day, format, destination) {
+  const params = new URLSearchParams({ format });
+  if (day != null) params.set("day", String(day));
   const response = await fetch(`/api/history/${encodeURIComponent(planId)}/export?${params}`, { headers: authHeaders() });
   if (!response.ok) {
     const data = await readJsonResponse(response, "导出失败");
@@ -27,7 +28,8 @@ async function downloadItineraryDay(planId, day, format) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `第${day}天行程.${format}`;
+  const city = String(destination || "旅行").replace(/[<>:"/\\|?*]/g, "").trim();
+  link.download = `${city}-${day == null ? "整趟" : "第" + day + "天"}旅行手帐.${format}`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -406,6 +408,7 @@ function _mapIconSvg(name, size = 13, margin = 3) {
     utensils: '<path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M16 3v18M16 3c3 2 4 5 4 8h-4"/>',
     star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    bed: '<path d="M3 19V5m0 10h18v4M6 12V9h4v3zm7 0V8h4a4 4 0 0 1 4 4v3"/>',
   };
   return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;margin-right:${margin}px">${paths[name] || ""}</svg>`;
 }
@@ -463,12 +466,12 @@ async function initAmapForDay(container, points, paths = []) {
       const isMeal = pt.kind === "meal";
       const isHotel = pt.kind === "hotel";
       const content = `<div style="width:28px;height:28px;display:grid;place-items:center;
-        border-radius:${isMeal ? "7px" : "50%"};
+        border-radius:${isHotel ? "8px" : isMeal ? "7px" : "50%"};
         background:${isHotel ? "#9b5c36" : isMeal ? second : accent};
         color:${isMeal ? "#151A20" : "#FFFFFF"};font-size:${isMeal ? "14px" : "12.5px"};font-weight:800;border:2px solid #FFFFFF;
         box-shadow:0 2px 8px rgba(0,0,0,.3);${isMeal ? "transform:rotate(45deg);" : ""}">
-        <span style="${isMeal ? "transform:rotate(-45deg);display:grid;place-items:center;" : ""}">${isHotel ? "住" : isMeal ? _mapIconSvg("utensils", 15, 0) : ++spotNo}</span></div>`;
-      const marker = new AMap.Marker({ position: pos, content, offset: new AMap.Pixel(-14, -14), zIndex: 100 + i });
+        <span style="${isMeal ? "transform:rotate(-45deg);display:grid;place-items:center;" : ""}">${isHotel ? _mapIconSvg("bed", 19, 0) : isMeal ? _mapIconSvg("utensils", 15, 0) : ++spotNo}</span></div>`;
+      const marker = new AMap.Marker({ position: pos, content, title: isHotel ? `住宿 · ${pt.name}` : pt.name, offset: new AMap.Pixel(-14, -14), zIndex: isHotel ? 1000 : 100 + i });
       marker.on("click", () => {
         infoWindow.setContent(markerInfoHtml(pt));
         infoWindow.open(map, pos);
@@ -585,21 +588,25 @@ function weatherIcon(text) {
 }
 
 // 将后端 weather_forecast 数组转为设计所需格式
-function adaptWeather(forecast, startDate, daysCount) {
-  if (!forecast || !forecast.length) return [];
-  const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
-  return forecast.slice(0, daysCount).map((w, i) => {
-    let dayLabel = `Day ${i + 1}`;
-    if (startDate) {
-      const d = new Date(startDate);
-      d.setDate(d.getDate() + i);
-      dayLabel = `${d.getMonth() + 1}.${String(d.getDate()).padStart(2, "0")} 周${weekdays[d.getDay()]}`;
-    }
-    const text = w.day_weather || w.dayweather || w.weather || "晴";
-    const hi = w.day_temp || w.daytemp || w.temperature || "—";
-    const lo = w.night_temp || w.nighttemp || "—";
-    return { day: `Day ${i + 1} · ${dayLabel.split(" ")[1] || ""}`, icon: weatherIcon(text), text, hi, lo };
+function adaptWeather(forecast, startDate, days) {
+  if (!Array.isArray(forecast) || !forecast.length) return [];
+  const dated = new Map(forecast.filter(w => w?.date).map(w => [w.date, w]));
+  return days.map((day, i) => {
+    const timestamp = Date.parse(startDate) + i * 86400000;
+    const date = day.date || (Number.isFinite(timestamp) ? new Date(timestamp).toISOString().slice(0, 10) : "");
+    const w = dated.size ? dated.get(date) : forecast[i];
+    const text = w?.day_weather || w?.dayweather || w?.weather;
+    if (!text) return null;
+    const hi = w.day_temp ?? w.daytemp ?? w.temperature ?? "—";
+    const lo = w.night_temp ?? w.nighttemp ?? "—";
+    return { day: `Day ${i + 1}`, icon: weatherIcon(text), text, hi, lo };
   });
+}
+
+function missingWeatherLabel(note) {
+  if (note?.includes("超出")) return "超出预报范围";
+  if (note?.includes("失败") || note?.includes("未成功")) return "天气查询暂未成功";
+  return note?.includes("未配置") ? "天气服务未配置" : "暂无当日预报";
 }
 
 // 把后端 location {lat, lng} 批量映射到 SVG 坐标 (0–100)
@@ -651,7 +658,7 @@ function adaptPlan(backendPlan, username) {
   const weather = adaptWeather(
     backendPlan.weather_forecast,
     backendPlan.start_date,
-    backendPlan.days_count
+    backendPlan.days || []
   );
 
   // 标题
@@ -686,6 +693,10 @@ function adaptPlan(backendPlan, username) {
     }
     const mappedStops = [...timeline, ...endpoints.values()];
     const projMap = projectPoints(mappedStops);
+    const hotel = backendPlan.hotel_location;
+    const hasHotel = Number.isFinite(hotel?.lat) && Number.isFinite(hotel?.lng);
+    const isStay = it => Boolean(it.name && (it.name === backendPlan.hotel || it.name === hotel?.name ||
+      (hotel?.poi_id && hotel.poi_id === (it.poi_id || it.id))));
 
     const items = timeline.map(it => {
       const base = {
@@ -697,6 +708,7 @@ function adaptPlan(backendPlan, username) {
         return {
           ...base,
           type: "attraction",
+          isStay: isStay(it),
           name: it.name,
           start: it.start_time,
           end: it.end_time,
@@ -733,8 +745,11 @@ function adaptPlan(backendPlan, username) {
     // 地图点（info 供高德地图标记弹窗展示详情）
     const mapPoints = mappedStops
       .filter(it => it.name && projMap[it.name])
+      .filter(it => !hasHotel || !isStay(it))
+      .filter((it, index, points) => !isStay(it) || points.findIndex(isStay) === index)
       .map(it => ({
         ...projMap[it.name],
+        kind: isStay(it) ? "hotel" : projMap[it.name].kind,
         name: it.name,
         info: {
           type: it.type,
@@ -749,9 +764,8 @@ function adaptPlan(backendPlan, username) {
         },
       }));
 
-    const hotel = backendPlan.hotel_location;
-    if (hotel && Number.isFinite(hotel.lat) && Number.isFinite(hotel.lng)) {
-      mapPoints.push({lat: hotel.lat, lng: hotel.lng, kind: "hotel", label: "住宿", name: hotel.name,
+    if (hasHotel) {
+      mapPoints.push({lat: hotel.lat, lng: hotel.lng, kind: "hotel", label: "住宿", name: hotel.name || backendPlan.hotel || "住宿",
         info: {addr: hotel.address || ""}});
     }
     let dateLabel = d.date || `Day ${i + 1}`;

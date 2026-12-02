@@ -3496,7 +3496,7 @@ img { display: block; }
 .studio-detail-empty h2{font:600 clamp(25px,2.5vw,40px)/1.6 var(--font-display);color:var(--ink)}
 .studio-detail-empty p{font-size:14px;line-height:2;color:var(--ink-3);margin-top:20px}
 .studio-profile-modal{position:relative;width:min(960px,calc(100vw - 32px));max-height:88dvh;overflow:auto;background:var(--glass-raised);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:0;border-radius:28px;padding:32px;box-shadow:var(--glass-shadow),0 24px 90px #151a2020}
-.studio-profile-modal>.page{max-width:none;margin:0;padding:16px 0}
+.studio-profile-modal .page{max-width:none;margin:0;padding:16px 0}
 .studio-profile-close{position:sticky;float:right;top:0;z-index:3;border:1px solid var(--line);border-radius:50%;width:36px;height:36px;background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer}
 .rd-profile-backdrop{z-index:1000}
 .rd-detail-panel{position:relative}

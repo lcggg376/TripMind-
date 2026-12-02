@@ -131,26 +131,36 @@ def get_itinerary(plan_id: str, authorization: str | None = Header(default=None)
 
 
 @router.get("/{plan_id}/export")
-def export_itinerary_day(plan_id: str, day: int = Query(ge=1),
+def export_itinerary_day(plan_id: str, day: int | None = Query(default=None, ge=1),
                          format: Literal["pdf", "png"] = "pdf",
                          authorization: str | None = Header(default=None)):
-    from app.planning.day_export import render_day
+    from app.planning.journal import render_journal
 
     owner = _require_user(authorization)
     with get_conn() as conn:
         data = _owned_itinerary(plan_id, owner, conn)
         refresh_details(data["plan"], data.get("planner_state"))
         plan = _project_tip_enrichment(data, owner, conn)["plan"]
-    selected = next((item for index, item in enumerate(plan.get("days") or [], 1)
-                     if item.get("day", index) == day), None)
-    if selected is None:
-        raise HTTPException(404, "找不到这一天的行程")
+    selected = []
+    for index, item in enumerate(plan.get("days") or [], 1):
+        try:
+            number = int(item.get("day") or index)
+        except (ValueError, TypeError):
+            number = index
+        if day is None or number == day:
+            selected.append((number, item))
+    if not selected:
+        raise HTTPException(404, "找不到这一天的行程" if day is not None else "暂无可导出的行程")
     try:
-        content = render_day(plan, selected, day, format)
-    except (ValueError, RuntimeError) as exc:
+        content = render_journal(plan, selected, format, whole_trip=day is None)
+    except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    scope = "trip" if day is None else f"day-{day}"
     return Response(content, media_type="application/pdf" if format == "pdf" else "image/png",
-                    headers={"Content-Disposition": f'attachment; filename="itinerary-day-{day}.{format}"'})
+                    headers={"Content-Disposition": f'attachment; filename="itinerary-{scope}.{format}"',
+                             "Cache-Control": "private, no-store"})
 
 
 @router.delete("/{plan_id}")
@@ -183,6 +193,29 @@ def _check_version(data, version):
 def _store_plan(conn, data):
     conn.execute("UPDATE itineraries SET plan_json=? WHERE id=? AND lock_version=?",
                  (json.dumps(data["plan"], ensure_ascii=False), data["id"], data["lock_version"]))
+
+
+@router.post("/{plan_id}/weather")
+async def refresh_weather(plan_id: str, authorization: str | None = Header(default=None)):
+    from app.planning.helpers import parse_iso_date, refresh_plan_weather
+
+    owner = _require_user(authorization)
+    with get_conn() as conn:
+        original = _owned_itinerary(plan_id, owner, conn)
+    plan = original["plan"]
+    start, end = parse_iso_date(plan.get("start_date")), parse_iso_date(plan.get("end_date"))
+    if not plan.get("destination") or not start or not end or end < start:
+        raise HTTPException(422, "请先确定目的地及出行日期")
+    weather = await refresh_plan_weather(plan, plan["destination"], start, end)
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        latest = _owned_itinerary(plan_id, owner, conn)
+        _check_version(latest, original["lock_version"])
+        latest["plan"].update(weather)
+        conn.execute("UPDATE itineraries SET plan_json=?,lock_version=lock_version+1 WHERE id=? AND lock_version=?",
+                     (json.dumps(latest["plan"], ensure_ascii=False), plan_id, latest["lock_version"]))
+        refresh_details(latest["plan"], latest["planner_state"])
+        return {"plan": _project_tip_enrichment(latest, owner, conn)["plan"]}
 
 
 def _transport_response(data, attempt_id, queue):
@@ -250,6 +283,7 @@ async def next_transport(plan_id: str, req: TransportStep, request: Request,
             if attempt["lease_token"] != lease:
                 raise HTTPException(409, "当前路段已重新查询")
             target = _queued_leg(data["plan"], queue[0])
+            target.clear()
             target.update(answer)
             recheck_saved_transport(data["plan"], data.get("planner_state") or {})
             queue = queue[1:]

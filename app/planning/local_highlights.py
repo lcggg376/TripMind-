@@ -56,6 +56,15 @@ EXCLUSIONS = {
     "乳制品": {"奶"}, "牛奶": {"奶"}, "豆": {"豆"}, "鸭": {"鸭肉"}, "内脏": {"内脏"},
     "花生": {"坚果"}, "糖": {"糖"}, "葱": {"葱"}, "蒜": {"蒜"}, "小麦": {"小麦"},
 }
+# Suggested spending allowances for one serving, independent of any restaurant's menu.
+DISH_BUDGETS = {
+    "臭豆腐": "8–15 元/份", "糖油粑粑": "5–12 元/份", "长沙米粉": "10–25 元/碗",
+    "葱油饼": "3–10 元/个", "辣椒炒肉": "35–65 元/盘", "剁椒鱼头": "70–150 元/份",
+    "南翔小笼馒头": "15–35 元/笼", "腌笃鲜": "45–90 元/份", "水晶虾仁": "60–120 元/盘",
+    "葱油拌面": "10–25 元/碗", "崇明糕": "5–15 元/块", "豌豆黄": "5–15 元/份",
+    "驴打滚": "5–15 元/份", "焦圈": "3–8 元/个", "西湖醋鱼": "80–180 元/份",
+    "龙井虾仁": "70–150 元/盘", "盐水鸭": "25–60 元/份", "鸭血粉丝汤": "15–30 元/碗",
+}
 NEGATIVE = re.compile(r"不吃|不食|忌|避开|避免|不能吃|不能食用|不要|过敏|敏感|禁食|不耐受|无麸质|无猪肉|少糖|无糖")
 
 
@@ -167,6 +176,7 @@ def project_highlights(plan: dict, state: dict) -> None:
                   if item.get("type") == "attraction" and item.get("name") in day_spots]
         day["checkin_spots"] = list(dict.fromkeys(visits))
         day["local_foods"] = foods.copy()
+        day["food_budgets"] = {name: DISH_BUDGETS[name] for name in foods if name in DISH_BUDGETS}
         day["highlight_sources"] = {name: day_spots[name] for name in visits}
         day["highlight_sources"].update({name: food_refs[name] for name in foods})
 

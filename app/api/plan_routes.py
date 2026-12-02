@@ -549,6 +549,7 @@ def poi_nearby(
 
 
 class HotelLocation(BaseModel):
+    poi_id: str | None = Field(default=None, max_length=200)
     name: str = Field(min_length=1, max_length=200)
     address: str = Field(default="", max_length=300)
     lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
@@ -588,9 +589,13 @@ def save_plan_metadata(
     plan = data["plan"]
     expected_lock_version = data["lock_version"]
     if req.hotel is not None:
+        if req.hotel != plan.get("hotel") or ("hotel_location" in req.model_fields_set and
+                (req.hotel_location.model_dump(exclude_none=True) if req.hotel_location else None) != plan.get("hotel_location")):
+            plan.pop("hotel_suggested", None)
+            plan.pop("lodging_note", None)
         plan["hotel"] = req.hotel
     if "hotel_location" in req.model_fields_set:
-        plan["hotel_location"] = req.hotel_location.model_dump() if req.hotel_location else None
+        plan["hotel_location"] = req.hotel_location.model_dump(exclude_none=True) if req.hotel_location else None
     elif req.hotel is not None and req.hotel != (data["plan"].get("hotel_location") or {}).get("name"):
         plan.pop("hotel_location", None)
     if req.notes is not None:

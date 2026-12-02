@@ -104,7 +104,7 @@ class PlanningConstraintPipelineTests(unittest.TestCase):
         )
         plan = finalize_node(state)["final_plan"]
         self.assertEqual(plan["constraint_coverage"][0]["status"], "advisory")
-        self.assertIn("未接入酒店搜索", plan["planning_notes"][0])
+        self.assertIn("已记录住宿偏好", plan["planning_notes"][0])
         self.assertNotIn("hotel", plan)
 
     def test_candidate_builder_timeout_falls_back_to_server_candidates(self):

@@ -1,5 +1,6 @@
 """LangGraph 图构建与流水线入口。"""
 from __future__ import annotations
+from copy import deepcopy
 
 import asyncio
 from functools import partial
@@ -210,6 +211,8 @@ def build_runtime_revision_graph(
         return result
 
     def after_prepare(state):
+        if state.revision_details_only:
+            return "stay_connections"
         if state.revision_highlight_list:
             return "revision_highlights"
         if not state.travel_start_date or not state.travel_end_date or state.travel_end_date < state.travel_start_date:
@@ -223,11 +226,19 @@ def build_runtime_revision_graph(
             return "transport_concern"
         return END
 
+    from app.planning.stay import refresh_stay_connections
+    async def stay_connections(state):
+        plan = deepcopy(state.final_plan)
+        await refresh_stay_connections(plan, state.model_dump())
+        return {"final_plan": plan}
+
+    graph.add_node("stay_connections", _with_progress("transport_details", stay_connections))
+    graph.add_edge("stay_connections", END)
     graph.add_node("transport_details", _with_progress("transport_details", present_transport_conflict))
     graph.add_edge(START, "revision_prepare")
     graph.add_conditional_edges("revision_dates", lambda s: "revision_prepare" if s.travel_start_date and s.travel_end_date else "revision_dates")
     graph.add_conditional_edges("revision_prepare", after_prepare,
-                                {name: name for name in ("revision_dates", "revision_highlights", "transport_details", "revision_search", "planner")})
+                                {name: name for name in ("revision_dates", "revision_highlights", "stay_connections", "transport_details", "revision_search", "planner")})
     graph.add_edge("revision_highlights", END)
     graph.add_conditional_edges("revision_search", lambda s: "revision_search" if s.revision_needs_search else "planner")
     graph.add_conditional_edges("planner", revision_issue_kind,

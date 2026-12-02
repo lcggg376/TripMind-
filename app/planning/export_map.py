@@ -187,6 +187,8 @@ def make_day_map(plan, day, width=1052):
         color = "#9b5c36" if kind == "hotel" else "#dceeff" if kind == "meal" else "#2864a8"
         if kind == "meal":
             draw.polygon(((x, y-16), (x+16, y), (x, y+16), (x-16, y)), fill=color, outline="white", width=2)
+        elif kind == "hotel":
+            draw.rounded_rectangle((x-15, y-15, x+15, y+15), radius=6, fill=color, outline="white", width=2)
         else:
             draw.ellipse((x-14, y-14, x+14, y+14), fill=color, outline="white", width=2)
         draw.text((x, y), label, font=font, fill="#151a20" if kind == "meal" else "white", anchor="mm")
