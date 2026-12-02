@@ -318,7 +318,7 @@ async def get_active_brief(
     )
 
 
-@router.patch("/planning-briefs/{brief_id}")
+@router.patch("/planning-briefs/{brief_id}", dependencies=[Depends(require_model_runtime)])
 async def update_brief(
     brief_id: str,
     body: BriefPatch,
@@ -337,7 +337,7 @@ async def update_brief(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.post("/planning-briefs/{brief_id}/memory/refresh")
+@router.post("/planning-briefs/{brief_id}/memory/refresh", dependencies=[Depends(require_model_runtime)])
 async def refresh_brief_memory(
     brief_id: str,
     authorization: str | None = Header(default=None),

@@ -85,7 +85,12 @@ def _footprint_state(conn, owner):
         "SELECT city_id FROM manual_city_footprints WHERE user_id=? ORDER BY city_id", (owner,)
     )]
     cities = _city_catalog()
-    return {"city_ids": city_ids, "province_ids": sorted({cities[c]["province"] for c in city_ids})}
+    return {
+        "city_ids": city_ids,
+        "province_ids": sorted({cities[c]["province"] for c in city_ids}),
+        # This milestone accepts manual marks only. They never count as actual trips.
+        "recorded_trip_count": 0,
+    }
 
 
 @router.get("/footprints")

@@ -45,6 +45,7 @@ def test_manual_city_lights_its_province_until_last_source_is_removed(client):
         init_db()
         state = client.get(url, headers=owner).json()
         assert state["city_ids"] == expected
+        assert state["recorded_trip_count"] == 0
         assert state["province_ids"] == (["430000"] if expected else [])
         assert client.get(url, headers=other).json()["city_ids"] == []
         assert client.get("/api/profile", headers=owner).json()["footprint_city_count"] == len(expected)
@@ -58,6 +59,7 @@ def test_no_model_key_rejects_ai_submission_before_creating_a_run(client):
     assert response.status_code == 503
     assert "DEEPSEEK_API_KEY" in response.json()["detail"]
     assert client.get("/api/runs", headers=headers).json() == []
+    assert client.post("/api/planning-briefs/example/memory/refresh", headers=headers).status_code == 503
     assert client.get(f"/api/conversations/{conversation['id']}/messages", headers=headers).is_success
 
 
@@ -88,5 +90,7 @@ def test_existing_plan_survives_repeat_initialization_without_lighting_a_city(cl
     init_db()
     init_db()
     assert client.get("/api/history/" + plan_id, headers=owner).is_success
-    assert client.get("/api/footprints", headers=owner).json() == {"city_ids": [], "province_ids": []}
+    assert client.get("/api/footprints", headers=owner).json() == {
+        "city_ids": [], "province_ids": [], "recorded_trip_count": 0,
+    }
     assert client.get("/api/profile", headers=owner).json()["trip_count"] == 1

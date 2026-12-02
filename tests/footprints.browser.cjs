@@ -22,10 +22,16 @@ async function exercise(browser, baseURL, width) {
       await page.locator(".fp-list button").filter({hasText: name}).click();
     }
     async function counts(provinces, cities) {
-      await expect(page.locator(".fp-counts b")).toHaveText([String(provinces), String(cities)]);
+      await expect(page.locator(".fp-counts b")).toHaveText([String(provinces), String(cities), "0"]);
     }
     await open();
     await counts(0, 0);
+    await page.getByLabel("查找城市").fill("嘉义");
+    await expect(page.locator(".fp-list button")).toHaveCount(2);
+    await expect(page.locator(".fp-list")).toContainText("嘉义县");
+    await expect(page.locator(".fp-list")).toContainText("嘉义市");
+    await page.getByLabel("查找城市").fill("湖南");
+    await expect(page.locator(".fp-list")).toContainText("长沙市");
     await find("星城", "长沙市");
     await page.getByRole("button", {name: "点亮城市", exact: true}).click();
     await counts(1, 1);

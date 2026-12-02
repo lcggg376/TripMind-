@@ -80,7 +80,7 @@ function FootprintAtlas({onBack}) {
   return <section className="fp-atlas">
     <button className="fp-back" onClick={onBack}>‹ 返回旅行画像</button>
     <header className="fp-header"><h1 ref={heading} tabIndex="-1">旅行足迹</h1>
-      {ready && <div className="fp-counts" aria-live="polite"><span><b>{marks.province_ids.length}</b> 个省级地区</span><span><b>{marks.city_ids.length}</b> 座城市</span></div>}
+      {ready && <div className="fp-counts" aria-live="polite"><span><b>{marks.province_ids.length}</b> 个省级地区</span><span><b>{marks.city_ids.length}</b> 座城市</span><span><b>{marks.recorded_trip_count}</b> 次旅行</span></div>}
     </header>
     {error && <div className="fp-error" role="alert">{error} {!ready && <button onClick={() => setAttempt(attempt+1)}>重新载入</button>}</div>}
     {!ready && !error && <p role="status">正在读取足迹…</p>}
